@@ -36,17 +36,25 @@ void TabernacleGuitarEditor::paint (juce::Graphics& g) {
     pill (g, juce::Rectangle<float> (18, 14, 246, 36), bg, cardBorder, 10);
     const char* names[] = { "LIVE", "SETLIST", "WORKSHOP" };
     for (int i = 0; i < 3; ++i) { auto r = tabRect (i).toFloat(); bool on = (int) page_ == i; if (on) { g.setColour (orange); g.fillRoundedRectangle (r, 7); }
-        g.setColour (on ? onAccent : dim); g.setFont (font (12, true)); g.drawText (names[i], r, juce::Justification::centred); }
+        g.setColour (juce::Colours::white); g.setFont (font (12, true)); g.drawText (names[i], r, juce::Justification::centred); }
     juce::Rectangle<int> info (280, 0, getWidth() - 280 - 150, 64);
     if (page_ == Page::Live) live_->paintTopBar (g, info);
     else if (page_ == Page::Setlist) setlist_->paintTopBar (g, info);
     else workshop_->paintTopBar (g, info);
 }
 
+float TabernacleGuitarEditor::tunerHzSm() const { return live_ != nullptr ? live_->tunerHzSm() : 0.0f; }
+void TabernacleGuitarEditor::placeTuner() {
+    // Leave the top bar clear on Live, Setlist, and Workshop so the tuner never covers tempo or the other header controls.
+    auto area = getLocalBounds();
+    area.removeFromTop (64);
+    area.removeFromBottom (practiceBarHeight());
+    tuner_->setBounds (area);
+}
 void TabernacleGuitarEditor::resized() {
     auto r = getLocalBounds(); r.removeFromTop (64); r.removeFromBottom (practiceBarHeight());
     for (juce::Component* c : { (juce::Component*) live_.get(), (juce::Component*) setlist_.get(), (juce::Component*) workshop_.get() }) c->setBounds (r);
-    tuner_->setBounds (getLocalBounds());
+    placeTuner();
     coreLayout();
 }
 
@@ -61,7 +69,7 @@ void TabernacleGuitarEditor::timerCallback() {
     const bool tOpen = proc.live().tunerOpen(); if (tuner_->isVisible() != tOpen) { tuner_->setVisible (tOpen); if (tOpen) tuner_->toFront (false); }
     if (tOpen) tuner_->tick();
     if (proc.live().version() != lastVersion_) { lastVersion_ = proc.live().version(); live_->liveChanged(); if (page_ == Page::Workshop) workshop_->refreshTempo(); repaint (0, 0, getWidth(), 64); }
-    if (page_ == Page::Live) { live_->tick(); repaint (getWidth() - 420, 0, 280, 64); }
+    if (page_ == Page::Live) live_->tick();
 }
 
 // guitar-only settings (the shared click / cues / MIDI / band sync / projector menu is in CoreEditor::openSettings)
@@ -86,7 +94,7 @@ void TabernacleGuitarEditor::addInstrumentSettings (juce::PopupMenu& m) {
     m.addSubMenu ("Amp & drive anti-aliasing (oversampling)", os);
 }
 void TabernacleGuitarEditor::addViewSettings (juce::PopupMenu& m) {
-    m.addItem (tunerShown ? "Hide tuner" : "Show tuner", [this] { tunerShown = ! tunerShown; proc.rig.post (cmdTuner (tunerShown, false)); });
+    m.addItem (tunerShown ? "Hide tuner" : "Show tuner", [this] { tunerShown = ! tunerShown; proc.setInlineTuner (tunerShown); if (page_ == Page::Live) live_->repaint(); });
 }
 
 // ================================================================== tuner overlay
@@ -115,7 +123,7 @@ void TunerOverlay::paint (juce::Graphics& g) {
     // A reference
     for (auto* b : { &refMinus_, &refPlus_ }) { pill (g, b->toFloat(), btn, btnBorder, 10); g.setColour (text); g.setFont (font (24, true)); g.drawText (b == &refMinus_ ? "-" : "+", *b, juce::Justification::centred); }
     g.setColour (text); g.setFont (font (20, true)); g.drawText ("A = " + juce::String (ref, 0) + " Hz", juce::Rectangle<int> (refMinus_.getRight(), refMinus_.getY(), refPlus_.getX() - refMinus_.getRight(), 48), juce::Justification::centred);
-    g.setColour (dimmer); g.setFont (font (13)); g.drawText ("Hold guitar switch A (1 s) or tap Close to return. Click track keeps playing.", r.withTop (r.getBottom() - 46), juce::Justification::centred);
+    g.setColour (dimmer); g.setFont (font (13)); g.drawText ("A+B or hold guitar switch A opens this. Tap Close to return. Click track keeps playing.", r.withTop (r.getBottom() - 46), juce::Justification::centred);
 }
 void TunerOverlay::mouseUp (const juce::MouseEvent& e) {
     auto& st = ed.proc.store.lib.settings; auto p = e.getPosition();

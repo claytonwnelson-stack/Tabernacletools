@@ -66,7 +66,7 @@ int main (int argc, char** argv) {
         RigEngine rig; rig.prepare (SR, BLK); RigPreset rp; rp.name = info.type; bool pre = false; for (auto* t : lanePre) if (info.type == t) pre = true;
         rp.lanes[pre ? 0 : 1].push_back ({ "p", info.type, true, {} });
         if (info.type == "freeze") rp.lanes[1].back().enabled = false;
-        rig.setChain (buildChain (rp)); rig.post (cmdRouting (Routing::TwoCable)); rig.post (cmdTuner (info.type == "key9" || info.type == "synth9", false));
+        rig.setChain (buildChain (rp)); rig.post (cmdRouting (Routing::TwoCable)); rig.post (cmdTuner (info.type == "key9" || info.type == "synth9" || info.type == "wavesynth", false));
         auto r = run (rig, g, nullptr, 2, [&] (int b) { if (info.type == "freeze") { if (b == (int) (7.0 * SR / BLK)) rig.post (cmdEnable (*rig.currentChain(), "p", true)); } });
         bool fin = true; for (float x : r.o[0]) fin = fin && std::isfinite (x);
         float lev = rms (r.o[0], 0, r.o[0].size()); float dry = rms (g, 0, g.size());
@@ -209,7 +209,7 @@ int main (int argc, char** argv) {
 
     // ---- 5. tuner
     {
-        RigEngine rig; rig.prepare (SR, BLK); rig.setChain (std::make_unique<Chain>()); rig.post (cmdTuner (true, true));
+        RigEngine rig; rig.prepare (SR, BLK); rig.setChain (std::make_unique<Chain>()); rig.post (cmdTuner (true, false)); rig.post (cmdTuner (true, true));
         for (float hz : { 82.41f, 110.0f, 146.83f, 196.0f, 246.94f, 329.63f, 112.0f }) {
             std::vector<float> s ((size_t) SR / 2); for (size_t i = 0; i < s.size(); ++i) s[i] = 0.2f * std::sin (k2Pi * hz * (float) i / SR) + 0.08f * std::sin (2 * k2Pi * hz * (float) i / SR);
             auto r = run (rig, s, nullptr, 2); auto t = tunerReading (rig.tunerHz.load(), rig.tunerConf.load());

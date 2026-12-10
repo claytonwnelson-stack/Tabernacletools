@@ -3,7 +3,7 @@
 namespace wr {
 const std::vector<PedalFace>& pedalFaces() {
     static const std::vector<PedalFace> v = {
-        { "gefuzz",     0xff8a5a2b, { "attack", "level" }, "Two-knob germanium fuzz. Roll your guitar volume back to clean up.", "On/Off" },
+        { "gefuzz",     0xff8a5a2b, { "attack", "smooth", "tone", "level" }, "Germanium fuzz. Smooth takes the edge off; Tone rolls the top.", "On/Off" },
         { "tristage",   0xff6d6f74, { "sustain", "tone", "volume" }, "Thick, singing sustain fuzz with a scooped tone knob. Great for big bridges.", "On/Off" },
         { "treblebst",  0xffb0a060, { "boost", "range" }, "Pushes the amp with extra top end. Put it first, into a slightly dirty amp.", "On/Off" },
         { "bluesdrive", 0xff2f5fa8, { "gain", "tone", "level" }, "Touch-sensitive low-to-mid gain drive for verses.", "On/Off" },

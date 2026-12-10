@@ -88,6 +88,7 @@ static juce::File copyPickedChart (NSURL* url, juce::String& error) {
 @interface WRChartImportPicker : NSObject <UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
 @property (nonatomic, copy) void (^done) (NSURL* url, NSString* error);
 @property (nonatomic, strong) UIDocumentPickerViewController* picker;
+@property (nonatomic, assign) BOOL finished;
 @end
 
 static WRChartImportPicker* gChartPicker = nil;
@@ -95,15 +96,28 @@ static WRChartImportPicker* gChartPicker = nil;
 @implementation WRChartImportPicker
 - (UIModalPresentationStyle) adaptivePresentationStyleForPresentationController: (UIPresentationController*) controller {
     juce::ignoreUnused (controller);
-    return UIModalPresentationFormSheet; // stay a sheet; an adapted popover with no anchor is the iPad crash
+    return UIModalPresentationNone; // keep the page sheet; a popover with no anchor crashes on iPad
 }
 - (UIModalPresentationStyle) adaptivePresentationStyleForPresentationController: (UIPresentationController*) controller traitCollection: (UITraitCollection*) trait {
     juce::ignoreUnused (controller, trait);
-    return UIModalPresentationFormSheet;
+    return UIModalPresentationNone;
 }
 - (void) finish: (NSURL*) url error: (NSString*) error {
+    if (self.finished) return; // Cancel and a swipe-dismiss both call in
+    self.finished = YES;
     void (^cb) (NSURL*, NSString*) = self.done;
-    self.done = nil; self.picker = nil; gChartPicker = nil;
+    self.done = nil;
+    // Still inside UIKit's dismiss. Releasing the picker or this delegate here deallocates
+    // them mid-callback and crashes when Cancel is tapped. Drop them after the sheet is gone.
+    WRChartImportPicker* keep = self;
+    dispatch_after (dispatch_time (DISPATCH_TIME_NOW, (int64_t) (0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (keep.picker != nil) {
+            keep.picker.delegate = nil;
+            if (keep.picker.presentationController != nil) keep.picker.presentationController.delegate = nil;
+            keep.picker = nil;
+        }
+        if (gChartPicker == keep) gChartPicker = nil;
+    });
     if (cb != nil) cb (url, error);
 }
 - (void) documentPicker: (UIDocumentPickerViewController*) controller didPickDocumentsAtURLs: (NSArray<NSURL*>*) urls {
@@ -112,6 +126,10 @@ static WRChartImportPicker* gChartPicker = nil;
 }
 - (void) documentPickerWasCancelled: (UIDocumentPickerViewController*) controller {
     juce::ignoreUnused (controller);
+    [self finish: nil error: nil];
+}
+- (void) presentationControllerDidDismiss: (UIPresentationController*) presentationController {
+    juce::ignoreUnused (presentationController);
     [self finish: nil error: nil];
 }
 @end
@@ -335,23 +353,14 @@ void pickChartFile (juce::Component* anchor, std::function<void (const juce::Fil
             return;
         }
         picker.allowsMultipleSelection = NO;
-        picker.modalPresentationStyle = UIModalPresentationFormSheet;
+        // Page sheet, not a popover. Reading popoverPresentationController creates one and
+        // replaces this style; cancelling that popover is the iPad crash (SL-37).
+        picker.modalPresentationStyle = UIModalPresentationPageSheet;
+        juce::ignoreUnused (anchor);
         gChartPicker = [[WRChartImportPicker alloc] init];
         gChartPicker.picker = picker;
         picker.delegate = gChartPicker;
         if (picker.presentationController != nil) picker.presentationController.delegate = gChartPicker;
-        juce::Rectangle<int> b = anchor != nullptr ? anchor->getScreenBounds() : juce::Rectangle<int> (80, 80, 2, 2);
-        if (b.getWidth() < 2) b.setWidth (2);
-        if (b.getHeight() < 2) b.setHeight (2);
-        CGRect screen = CGRectMake ((CGFloat) b.getX(), (CGFloat) b.getY(), (CGFloat) b.getWidth(), (CGFloat) b.getHeight());
-        CGRect rect = [root.view convertRect: screen fromView: nil];
-        if (rect.size.width < 2) rect.size.width = 2;
-        if (rect.size.height < 2) rect.size.height = 2;
-        if (picker.popoverPresentationController != nil) {
-            picker.popoverPresentationController.sourceView = root.view;
-            picker.popoverPresentationController.sourceRect = rect;
-            picker.popoverPresentationController.permittedArrowDirections = UIPopoverArrowDirectionAny;
-        }
         gChartPicker.done = ^(NSURL* url, NSString* err) {
             juce::String error = (err != nil && err.UTF8String != nullptr) ? juce::String::fromUTF8 (err.UTF8String) : juce::String();
             juce::File file;

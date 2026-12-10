@@ -138,7 +138,7 @@ void LiveSession::setNotes (const std::vector<ServiceNote>& n) {
     ++version_;
 }
 void LiveSession::refreshSetlist (const Setlist& s) {
-    if (s.date != set_.date || s.name != set_.name) return;
+    if (s.date != set_.date) return; // same setlist; the name may have just been edited
     bool same = s.entries.size() == set_.entries.size(); for (size_t i = 0; same && i < s.entries.size(); ++i) same = s.entries[i].songId == set_.entries[i].songId;
     const bool sameArr = same && songIdx_ < (int) s.entries.size() && s.entries[(size_t) songIdx_].arrangement == set_.entries[(size_t) songIdx_].arrangement;
     set_ = s;
@@ -233,17 +233,22 @@ void LiveSession::tick (double now) {
     if (pendingIdx_ >= 0 && ! following_ && ! tracksDrive_ && sink_.cueDue (cueSeq_)) { int i = pendingIdx_, p = pendingPass_; pendingIdx_ = -1; enterSection (i, p, now); if (beatPos_ >= 0) beatPos_ = 0; } // the change lands on a bar line
     // beat-based auto-advance: only without MIDI clock (Cubase sends its own section cues), after Play
     const Song* advancing = song();
-    if (playing_ && ! following_ && ! tracksDrive_ && lastTick_ >= 0 && ! clockActive() && lib_.settings.autoAdvance && advancing && advancing->autoAdvance && ! chart_.sections.empty()) {
+    // The bar number moves whenever Play is running. Changing sections stays behind auto-advance.
+    if (playing_ && ! following_ && ! tracksDrive_ && lastTick_ >= 0 && ! clockActive() && ! chart_.sections.empty()) {
         beatPos_ += std::max (0.0, now - lastTick_) * bpm() / 60.0;
-        for (int guard = 0; guard < 8; ++guard) {
-            const auto& sec = chart_.sections[(size_t) secIdx_]; if (sec.bars <= 0) break;
-            const double len = (double) sec.bars * meterOf (sec, chart_); if (beatPos_ + 1e-9 < len) break;
-            beatPos_ -= len; const int n = (int) chart_.sections.size();
-            if (pass_ < sec.repeat) enterSection (secIdx_, pass_ + 1, now);
-            else if (secIdx_ + 1 < n) enterSection (secIdx_ + 1, 1, now);
-            else { playing_ = false; songEnded_ = true; ++version_; break; }
+        const int barNow = (int) (std::max (0.0, beatPos_) / std::max (1, beatsPerBar())) + 1;
+        if (barNow != shownBar_) { shownBar_ = barNow; ++version_; }
+        if (lib_.settings.autoAdvance && advancing && advancing->autoAdvance) {
+            for (int guard = 0; guard < 8; ++guard) {
+                const auto& sec = chart_.sections[(size_t) secIdx_]; if (sec.bars <= 0) break;
+                const double len = (double) sec.bars * meterOf (sec, chart_); if (beatPos_ + 1e-9 < len) break;
+                beatPos_ -= len; const int n = (int) chart_.sections.size();
+                if (pass_ < sec.repeat) enterSection (secIdx_, pass_ + 1, now);
+                else if (secIdx_ + 1 < n) enterSection (secIdx_ + 1, 1, now);
+                else { playing_ = false; songEnded_ = true; ++version_; break; }
+            }
         }
-    }
+    } else if (! playing_) shownBar_ = -1;
     lastTick_ = now;
     if (clockActive() && now - lastClockT_ > clockTimeoutSec (clockBpm_)) { lastClockT_ = -1; applyTempo(); ++version_; } // clock stopped: back to the song tempo
     if (view_ == View::Section && lib_.settings.autoReturnSec > 0 && now - lastSectionCmd_ > lib_.settings.autoReturnSec) { view_ = View::Full; ++version_; }

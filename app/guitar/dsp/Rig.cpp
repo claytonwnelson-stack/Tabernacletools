@@ -92,8 +92,14 @@ void RigEngine::process (const float* const* ins, int numIns, float* const* outs
         bool needPitch = tunerOn_;
         if (active_) for (auto& lane : active_->lanes) for (auto& s : lane) if (s.pedal->wantsPitch && s.pedal->isEnabled()) needPitch = true;
         ctx_.trackerRunning = needPitch; ctx_.bpm = bpm.load();
+        // Cheap input envelope for the meter. YIN (the pitch tracker) runs only while a tuner
+        // is on screen or a pitch pedal is enabled.
+        float pkIn = 0;
+        if (in0) for (int s = 0; s < n; ++s) pkIn = std::max (pkIn, std::abs (in0[off + s]));
+        inEnv_ = pkIn > inEnv_ ? pkIn : inEnv_ * std::exp (-(float) n / (0.05f * (float) fs_));
         if (needPitch && in0) { tracker_.push (in0 + off, n); ctx_.pitchHz = tracker_.frequency(); ctx_.pitchConf = tracker_.confidence(); ctx_.inputLevel = tracker_.level();
                                 tunerHz.store (ctx_.pitchHz); tunerConf.store (ctx_.pitchConf); inLevel.store (ctx_.inputLevel); }
+        else { ctx_.pitchHz = 0; ctx_.pitchConf = 0; ctx_.inputLevel = inEnv_; tunerHz.store (0); tunerConf.store (0); inLevel.store (inEnv_); }
 
         for (int s = 0; s < n; ++s) { float x = in0 ? in0[off + s] : 0.0f; aL_[(size_t) s] = x; aR_[(size_t) s] = x; float y = (r == Routing::FourCable && in1) ? in1[off + s] : 0.0f; bL_[(size_t) s] = y; bR_[(size_t) s] = y; }
         if (active_) runLane (active_->lanes[0], aL_.data(), aR_.data(), n);

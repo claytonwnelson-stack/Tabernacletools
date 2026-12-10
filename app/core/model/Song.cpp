@@ -170,6 +170,9 @@ ControllerProfile controllerFromJson (const Json& j) {
         fix (c.sw[0].action, c.sw[0].longAction);
         if (c.sw[0].longAction == "stop" && c.sw[0].longMs <= 0) c.sw[0].longMs = 700;
         for (auto& b : c.banks) fix (b.action[0], b.longAction[0]);
+        // Next had no long-press, so Previous section was not on a switch. Hold Next = previous section.
+        if (c.sw[1].action == "nextSection" && c.sw[1].longAction.empty()) { c.sw[1].longAction = "prevSection"; if (c.sw[1].longMs <= 0) c.sw[1].longMs = 700; }
+        for (auto& b : c.banks) if (b.action[1] == "nextSection" && b.longAction[1].empty()) b.longAction[1] = "prevSection";
     }
     // Missing keys (libraries saved before E/F) get the factory combo. A stored empty string stays empty.
     if (j.has ("comboE")) c.comboE = j["comboE"].str();
@@ -256,8 +259,8 @@ void enableDefaultBanks (ControllerProfile& c) {
     c.banks = { a, b }; c.bank = 0;
 }
 ControllerProfile defaultSectionUnit() {
-    const char* a[4] = { "playStart", "nextSection", "jumpChorus", "nextSong" }; const char* la[4] = { "stop", "", "jumpChorus", "prevSong" };
-    auto c = chocolate ("Chocolate Plus - Sections", "section", 2, a, la); c.sw[0].longMs = 700; // tap = start, hold ~0.7 s = stop (release does not also start)
+    const char* a[4] = { "playStart", "nextSection", "jumpChorus", "nextSong" }; const char* la[4] = { "stop", "prevSection", "jumpChorus", "prevSong" };
+    auto c = chocolate ("Chocolate Plus - Sections", "section", 2, a, la); c.sw[0].longMs = 700; c.sw[1].longMs = 700; // A hold = stop, B hold = previous section
     return c;
 }
 ControllerProfile defaultGuitarUnit() { const char* a[4] = { "tap", "boost", "switchC", "switchD" }; const char* la[4] = { "tunerToggle", "", "", "clickMute" };

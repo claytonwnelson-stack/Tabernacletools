@@ -26,7 +26,7 @@ void HarnessEditor::paint (juce::Graphics& g) {
     pill (g, juce::Rectangle<float> (18, 14, 172, 36), bg, cardBorder, 10);
     const char* names[] = { "LIVE", "SETLIST" };
     for (int i = 0; i < 2; ++i) { auto r = tabRect (i).toFloat(); bool on = page_ == i; if (on) { g.setColour (orange); g.fillRoundedRectangle (r, 7); }
-        g.setColour (on ? onAccent : dim); g.setFont (font (12, true)); g.drawText (names[i], r, juce::Justification::centred); }
+        g.setColour (juce::Colours::white); g.setFont (font (12, true)); g.drawText (names[i], r, juce::Justification::centred); }
     juce::Rectangle<int> info (210, 0, getWidth() - 210 - 150, 64);
     if (page_ == 1) { setlist_->paintTopBar (g, info); return; }
     top_.paint (g, info, 8);

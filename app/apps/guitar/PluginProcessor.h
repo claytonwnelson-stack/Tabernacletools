@@ -28,6 +28,7 @@ public:
     void applyScene (const wr::Scene&) override;
     void setPedal (const std::string& uid, bool on) override;
     void setTunerOpen (bool open) override;
+    void setInlineTuner (bool shown);   // small on-screen tuner; pitch tracker follows this or the full-screen tuner
 
     // ---- message-thread API for the guitar UI
     wr::RigEngine rig;
@@ -44,5 +45,6 @@ private:
     std::map<std::string, bool> enabled_;
     std::map<std::string, std::map<std::string, float>> paramMirror_;
     std::vector<float> scratch_[2];
+    bool inlineTuner_ = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TabernacleGuitarProcessor)
 };

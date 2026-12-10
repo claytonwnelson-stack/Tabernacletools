@@ -97,9 +97,7 @@ void CoreEditor::coreLayout() {
     tbar_->setBounds (getLocalBounds().withTrimmedBottom (core.practiceMode() ? 56 : 0).removeFromBottom (56));
 }
 void CoreEditor::askText (const juce::String& title, const juce::String& msg, const std::string& initial, std::function<void (juce::String)> done) {
-    auto* w = new juce::AlertWindow (title, msg, juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("t", juce::String (initial)); w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0);
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, done] (int r) { if (r == 1) done (w->getTextEditorContents ("t")); }), true);
+    wr::ui::promptLine (this, title, msg, juce::String (initial), {}, {}, 0, [done] (juce::String t, int) { if (done) done (t); });
 }
 void CoreEditor::chooseImage (bool logo) {
     chooser_ = std::make_unique<juce::FileChooser> (logo ? "Logo image" : "Background image", juce::File(), "*.jpg;*.jpeg;*.png;*.heic", true, false, this);
@@ -235,7 +233,9 @@ void CoreEditor::SettingsPanel::addMenu (Level& L, const juce::PopupMenu& menu) 
         if (item.isSectionHeader) { L.rows.push_back ({ item.text, {}, false, false, {} }); continue; }
         if (item.subMenu != nullptr && item.subMenu->getNumItems() > 0) {
             juce::PopupMenu sub = *item.subMenu; auto title = item.text; bool close = L.closeOnPick;
-            L.rows.push_back ({ title, "Opens a list", false, item.isEnabled, [this, title, sub, close] {
+            juce::String current;
+            for (juce::PopupMenu::MenuItemIterator subIt (sub); subIt.next();) { auto subItem = subIt.getItem(); if (subItem.isTicked && subItem.text.isNotEmpty()) { current = subItem.text; break; } }
+            L.rows.push_back ({ title, current.isNotEmpty() ? current : juce::String ("Opens a list"), false, item.isEnabled, [this, title, sub, close] {
                 Level child; child.kind = KMenu; child.title = title; child.closeOnPick = close;
                 child.blurb = close ? "Pick one. This screen closes after you choose." : "Pick one.";
                 addMenu (child, sub); nav.push_back (std::move (child)); scroll = 0; repaint();
@@ -274,7 +274,7 @@ CoreEditor::SettingsPanel::Level CoreEditor::SettingsPanel::make (Kind k) {
         juce::PopupMenu extra; ed.addAudioSettings (extra); addMenu (L, extra); return L;
     }
     if (k == KMidi) {
-        L.title = "MIDI & Footswitches"; L.blurb = "Clock, which Chocolate is the guitar unit, and what each switch does. A hold needs momentary CC; factory program-change mode has no release, so double-tap does the hold.";
+        L.title = "MIDI & Footswitches"; L.blurb = "Clock, which Chocolate is the guitar unit, and what each switch does. A hold needs momentary CC. Factory mode: double-tap does stop and mute. Tuner is A+B, so Tap can be hit fast.";
         { std::vector<wr::FootPortDesc> desc; auto devs = juce::MidiInput::getAvailableDevices();
           for (int i = 0; i < devs.size(); ++i) desc.push_back ({ devs[i].identifier.toStdString(), devs[i].name.toStdString(), i });
           auto asg = wr::assignFootPedals (desc, s.guitarPedalId, s.sectionPedalId, s.midiClockInId, s.onePedalSection);
@@ -291,8 +291,8 @@ CoreEditor::SettingsPanel::Level CoreEditor::SettingsPanel::make (Kind k) {
               if (now.detected <= 1) s2.onePedalSection = ! s2.onePedalSection;
               else { std::swap (s2.guitarPedalId, s2.sectionPedalId); std::swap (s2.guitarPedalName, s2.sectionPedalName); }
               ed.core.refreshFootswitchPorts(); ed.core.store.save(); nav.back() = make (KMidi); scroll = 0; repaint(); } });
-          L.rows.push_back ({ "Holds (tuner, stop, mute)", "Factory mode has no release, so hold does nothing. Double-tap for that action. A+B = tuner, C+D = stop. Real hold: momentary CC 80-83 in the M-Vave app.", false, true, {} });
-          if (ed.core.footProgramChangeMode()) L.rows.push_back ({ "Program changes are coming in", "Holds will not work until the Chocolate is set to momentary CC. Double-tap still does the hold.", false, true, {} });
+          L.rows.push_back ({ "Holds (stop, mute) and tuner", "Factory mode has no release, so hold does nothing. Double-tap does stop and click mute. A+B = tuner (not a second tap on Tap). C+D = stop. Real hold: momentary CC 80-83 in the M-Vave app.", false, true, {} });
+          if (ed.core.footProgramChangeMode()) L.rows.push_back ({ "Program changes are coming in", "Holds will not work until the Chocolate is set to momentary CC. Double-tap still does stop and mute. A+B opens the tuner.", false, true, {} });
         }
         { juce::PopupMenu ck; const int mode = s.midiClockMode;
           ck.addItem ("Off", true, mode == 0, [this] { ed.core.setMidiClockMode (wr::MidiClockMode::Off); });

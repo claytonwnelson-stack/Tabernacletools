@@ -12,15 +12,7 @@ void LiveView::paint (juce::Graphics& g) { g.fillAll (bg); g.setColour (line); g
 void LiveView::tick() { if (++meterTick_ % 3 == 0) rig_.repaint(); float hz = ed.proc.rig.tunerHz.load(); tunerHzSm_ = hz > 0 ? (tunerHzSm_ > 0 ? tunerHzSm_ * 0.7f + hz * 0.3f : hz) : 0; }
 
 void LiveView::paintTopBar (juce::Graphics& g, juce::Rectangle<int> r) {
-    top_.paint (g, r, ed.tunerShown ? 230 : 8);
-    if (ed.tunerShown) { // tuner
-        juce::Rectangle<int> t (r.getRight() - 222, 12, 214, 40); pill (g, t.toFloat(), card, line, 10);
-        auto rd = tunerReading (tunerHzSm_, ed.proc.rig.tunerConf.load(), ed.proc.store.lib.settings.tunerRefHz);
-        g.setColour (green); g.setFont (font (24, true)); g.drawText (rd.valid ? juce::String (rd.note) : juce::String ("-"), t.withWidth (56).withTrimmedLeft (10), juce::Justification::centredLeft);
-        juce::Rectangle<float> barR ((float) t.getX() + 60, (float) t.getCentreY() - 4, 70, 8); g.setColour (bg); g.fillRoundedRectangle (barR, 4);
-        if (rd.valid) { float px = barR.getCentreX() + juce::jlimit (-1.0f, 1.0f, rd.cents / 50.0f) * 35.0f; g.setColour (std::abs (rd.cents) < 3 ? green : warn); g.fillRoundedRectangle (px - 2, barR.getY() - 4, 4, 16, 2); }
-        g.setColour (dim); g.setFont (font (11)); g.drawText (rd.valid ? juce::String (rd.cents, 0) + "c " + juce::String (rd.hz, 1) + " Hz" : juce::String ("tuner"), t.withTrimmedLeft (136), juce::Justification::centredLeft);
-    }
+    top_.paint (g, r, 8); // tempo +/- stay in the bar; the tuner is not drawn up here
 }
 
 // ================================================================== rig panel
@@ -46,8 +38,9 @@ void RigPanel::paint (juce::Graphics& g) {
       auto c2 = cell (2); pill (g, c2, btn, btnBorder, 10); g.setColour (text); g.drawText ("TUNER", c2, juce::Justification::centred);
       auto c3 = cell (3); const bool pl = L.playing(); pill (g, c3, pl ? card : btn, pl ? accentText : btnBorder, 10);
       const auto& ch = L.chart(); int bars = ch.sections.empty() ? 0 : ch.sections[(size_t) L.sectionIndex()].bars;
-      if (P.rig.click.countingIn.load()) { g.setColour (accentText); g.drawText ("COUNT-IN", c3, juce::Justification::centred); } else
-      g.setColour (pl ? accentText : text), g.drawText (L.clockActive() ? juce::String ("MIDI CLOCK") : pl ? (bars > 0 ? "BAR " + juce::String (std::min (bars, L.barInSection())) + "/" + juce::String (bars) : juce::String ("PLAYING")) : juce::String ("PLAY"), c3, juce::Justification::centred);
+      const bool counting = P.rig.click.countingIn.load() || (pl && L.beatInSection() < 0);
+      if (counting) { g.setColour (accentText); g.drawText ("COUNT-IN", c3, juce::Justification::centred); } else
+      g.setColour (pl ? accentText : text), g.drawText (L.clockActive() ? juce::String ("MIDI CLOCK") : pl ? (bars > 0 ? "BAR " + juce::String (L.barsCountdown()) : juce::String ("PLAYING")) : juce::String ("PLAY"), c3, juce::Justification::centred);
       ctl_ = { { c0, 0 }, { c1, 1 }, { c2, 2 }, { c3, 3 } };
       takeLead_ = {};
       if (P.sync().canTakeLead()) { takeLead_ = juce::Rectangle<float> (strip.getRight() - 120, strip.getBottom() + 6, 120, 28);
@@ -113,36 +106,52 @@ void RigPanel::paint (juce::Graphics& g) {
         return juce::String ("not mapped"); };
     unitHdr ("FOOTSWITCHES - GUITAR (Chocolate Plus) - " + chName ("guitar"), juce::String (P.midiActivity.load() % 2 ? "* " : "  ") + "USB via hub");
     { juce::String n[4] = { "Tap", "Boost", song && ! song->switchC.label.empty() ? juce::String (song->switchC.label) : juce::String ("-"), song && ! song->switchD.label.empty() ? juce::String (song->switchD.label) : juce::String ("-") };
-      juce::String s[4] = { juce::String (L.bpm(), 0) + " BPM - HOLD OR DOUBLE-TAP: TUNER", L.boostOn() ? "FIXED - ON" : "FIXED", "THIS SONG", L.clickMuted() ? "HOLD OR DOUBLE-TAP: UNMUTE" : "HOLD OR DOUBLE-TAP: MUTE" };
+      juce::String s[4] = { juce::String (L.bpm(), 0) + " BPM - A+B: TUNER", L.boostOn() ? "FIXED - ON" : "FIXED", "THIS SONG", L.clickMuted() ? "HOLD OR DOUBLE-TAP: UNMUTE" : "HOLD OR DOUBLE-TAP: MUTE" };
       bool lit[4] = { false, L.boostOn(), L.switchCOn(), L.switchDOn() }; Action::Type a[4] = { Action::Tap, Action::Boost, Action::SwitchC, Action::SwitchD }; drawUnit ("guitar", n, s, lit, a); }
     unitHdr ("SECTIONS (Chocolate Plus) - " + chName ("section"), "spare in bag");
     { const auto& c = L.chart(); int i = L.sectionIndex(); juce::String nx = i + 1 < (int) c.sections.size() ? "-> " + juce::String (c.sections[(size_t) i + 1].name).toUpperCase() : juce::String ("LAST SECTION");
-      juce::String n[4] = { "Play", "Next >", "Chorus", "Next Song" }; juce::String s[4] = { "HOLD OR DOUBLE-TAP: STOP", nx, "JUMP / LONG", "HOLD = PREV" };
+      juce::String n[4] = { "Play", "Next >", "Chorus", "Next Song" }; juce::String s[4] = { "HOLD OR DOUBLE-TAP: STOP", nx + "  / HOLD = PREV", "JUMP / LONG", "HOLD = PREV SONG" };
       bool lit[4] = { false, false, false, false }; Action::Type a[4] = { Action::PlayStart, Action::NextSection, Action::JumpChorus, Action::NextSong };
       const auto tg = wr::sectionSwitchTargets (c, i, L.pass()); uint32_t col[4] = { 0, 0, 0, 0 }; const int idx[3] = { tg.prev, tg.next, tg.chorus };
       for (int k = 0; k < 3; ++k) if (idx[k] >= 0) col[k] = wr::colorArgbOr (wr::effectiveSectionColor (c.sections[(size_t) idx[k]], P.store.lib.settings.sectionColors), 0xff8a93a6);
       if (tg.chorus < 0) s[2] = "NO CHORUS";
       drawUnit ("section", n, s, lit, a, col); }
 
+    // optional small tuner, under the footswitches, never in the top bar
+    if (ed.tunerShown) {
+        auto t = r.removeFromBottom (32); r.removeFromBottom (4);
+        pill (g, t, card, line, 8);
+        auto rd = tunerReading (ed.tunerHzSm(), ed.proc.rig.tunerConf.load(), P.store.lib.settings.tunerRefHz);
+        g.setColour (green); g.setFont (font (16, true)); g.drawText (rd.valid ? juce::String (rd.note) : juce::String ("-"), t.withWidth (48).withTrimmedLeft (10), juce::Justification::centredLeft);
+        juce::Rectangle<float> barR (t.getX() + 52, t.getCentreY() - 3, 80, 6); g.setColour (bg); g.fillRoundedRectangle (barR, 3);
+        if (rd.valid) { float px = barR.getCentreX() + juce::jlimit (-1.0f, 1.0f, rd.cents / 50.0f) * 36.0f; g.setColour (std::abs (rd.cents) < 3 ? green : warn); g.fillRoundedRectangle (px - 1.5f, barR.getY() - 3, 3, 12, 1.5f); }
+        g.setColour (dim); g.setFont (font (11)); g.drawText (rd.valid ? juce::String (rd.cents, 0) + "c  " + juce::String (rd.hz, 1) + " Hz" : juce::String ("tuner"), t.withTrimmedLeft (140), juce::Justification::centredLeft);
+    }
     // meters
     auto m = r.removeFromBottom (18); auto bar = [&] (const juce::String& t, float lvl, juce::Rectangle<float> a) {
         g.setColour (dim); g.setFont (font (12)); g.drawText (t, a.removeFromLeft (56), juce::Justification::centredLeft);
         for (int k = 0; k < 8; ++k) { float th2 = (float) k / 8.0f; g.setColour (lvl > th2 * 0.9f ? (k > 6 ? clip : k > 5 ? meterHot : green) : line); g.fillRect (a.getX() + (float) k * 9.0f, a.getY() + 4.0f, 7.0f, 10.0f); }
         float db = juce::Decibels::gainToDecibels (lvl, -60.0f); g.setColour (dim); g.drawText (juce::String (db, 0) + " dB", a.withTrimmedLeft (78), juce::Justification::centredLeft); };
-    bar ("Input", std::sqrt (P.rig.inLevel.load()), m.removeFromLeft (m.getWidth() / 2)); bar ("Output", std::sqrt (std::max (P.rig.outPeakPre.load(), P.rig.outPeakPost.load())), m);
+    float outPk = std::max (P.rig.outPeakPre.load(), P.rig.outPeakPost.load());
+    outHold_ = outPk > outHold_ ? outPk : outHold_ * 0.9f; // short hold so the dB number can be read
+    bar ("Input", std::sqrt (P.rig.inLevel.load()), m.removeFromLeft (m.getWidth() / 2)); bar ("Out", outHold_, m);
 }
 
 void RigPanel::mouseDown (const juce::MouseEvent& e) {
     held_ = -1; heldLong_ = false;
-    for (int i = 0; i < (int) switches_.size(); ++i)
-        if (switches_[(size_t) i].first.contains (e.position) && switches_[(size_t) i].second == wr::Action::PlayStart) {
+    for (int i = 0; i < (int) switches_.size(); ++i) {
+        auto act = switches_[(size_t) i].second;
+        if (switches_[(size_t) i].first.contains (e.position) && (act == wr::Action::PlayStart || act == wr::Action::NextSection)) {
             held_ = i; heldAt_ = juce::Time::getMillisecondCounterHiRes(); startTimerHz (20); return;
         }
+    }
 }
 void RigPanel::timerCallback() {
-    if (held_ < 0 || heldLong_) return;
+    if (held_ < 0 || heldLong_ || held_ >= (int) switches_.size()) return;
     if (juce::Time::getMillisecondCounterHiRes() - heldAt_ >= 700.0) { // same 0.7 s as the section footswitch
-        heldLong_ = true; wr::Action a; a.type = wr::Action::TransportStop; ed.proc.live().handle (a, ed.proc.nowSec()); repaint();
+        heldLong_ = true; wr::Action a;
+        a.type = switches_[(size_t) held_].second == wr::Action::NextSection ? wr::Action::PrevSection : wr::Action::TransportStop;
+        ed.proc.live().handle (a, ed.proc.nowSec()); repaint();
     }
 }
 void RigPanel::mouseUp (const juce::MouseEvent& e) {
@@ -154,9 +163,10 @@ void RigPanel::mouseUp (const juce::MouseEvent& e) {
         if (c.second == 0) L.setClickOn (! L.clickOn()); else if (c.second == 1) L.toggleClickMute(); else if (c.second == 2) L.setTunerOpen (true); else P.sync().requestPlay (! L.playing(), P.nowSec());
         held_ = -1; repaint(); return; }
     for (int i = 0; i < (int) switches_.size(); ++i) if (switches_[(size_t) i].first.contains (p)) {
-        if (switches_[(size_t) i].second == wr::Action::PlayStart) {
-            if (! heldLong_) { wr::Action a; a.type = wr::Action::PlayStart; P.live().handle (a, P.nowSec()); } // a long hold already sent Stop
-        } else { wr::Action a; a.type = switches_[(size_t) i].second; P.live().handle (a, P.nowSec()); }
+        auto act = switches_[(size_t) i].second;
+        if (act == wr::Action::PlayStart || act == wr::Action::NextSection) {
+            if (! heldLong_) { wr::Action a; a.type = act; P.live().handle (a, P.nowSec()); } // a long hold already sent Stop or Previous
+        } else { wr::Action a; a.type = act; P.live().handle (a, P.nowSec()); }
         held_ = -1; repaint(); return;
     }
     held_ = -1;

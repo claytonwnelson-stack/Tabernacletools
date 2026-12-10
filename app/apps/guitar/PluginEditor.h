@@ -31,9 +31,11 @@ public:
     void showLive() override { show (Page::Live); }
     Page page() const { return page_; }
     TabernacleGuitarProcessor& proc;
-    bool tunerShown = true;
+    bool tunerShown = false;   // small readout in the rig panel; off keeps the pitch tracker off
+    float tunerHzSm() const;
 private:
     void timerCallback() override;
+    void placeTuner();
     void addAudioSettings (juce::PopupMenu&) override;
     void addInstrumentSettings (juce::PopupMenu&) override;
     void addViewSettings (juce::PopupMenu&) override;
