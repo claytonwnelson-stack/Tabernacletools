@@ -31,9 +31,9 @@ std::vector<SharedChart> takeSharedCharts();
 juce::String clipboardText();
 // Chart import. iOS does not use juce::FileChooser: on iPad that picker is a popover, and JUCE presents it
 // before the popover has a source view, so UIKit throws and the app dies before the picker appears.
-// This presents UIDocumentPickerViewController on the message thread, keeps it alive until it finishes,
-// anchors the popover on `anchor`, and copies the file in (asCopy) using system UTIs. Empty file and empty
-// error means the user cancelled.
+// This presents UIDocumentPickerViewController as a page sheet on the message thread. It must not be a
+// popover: reading popoverPresentationController switches the style, and cancelling that popover crashes.
+// The delegate stays alive until after the sheet has gone. Empty file and empty error means Cancel.
 void pickChartFile (juce::Component* anchor, std::function<void (const juce::File& file, const juce::String& error)> done);
 inline bool isStemAudio (const juce::File& f) { return f.hasFileExtension ("wav;aif;aiff;m4a;mp3;caf;aac"); }
 inline juce::File shareInbox() {
