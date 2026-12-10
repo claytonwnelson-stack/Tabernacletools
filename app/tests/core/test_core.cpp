@@ -85,9 +85,9 @@ static void testJson() {
 static void testMidi() {
     MidiRouter r; r.setProfiles ({ defaultGuitarUnit(), defaultSectionUnit() }); r.setExternal (16, 36, true);
     Action a[16]; int n;
-    // section unit (ch 2 => status 0xB1): B = CC81 next section, fires on press
-    r.handle (0xB1, 81, 127, 0); n = r.pop (a, 16); CHECK_EQ (n, 1); CHECK (a[0].type == Action::NextSection);
-    r.handle (0xB1, 81, 0, 50); CHECK_EQ (r.pop (a, 16), 0);
+    // section unit (ch 2 => status 0xB1): B short = next section (on release), B hold = previous section
+    r.handle (0xB1, 81, 127, 0); CHECK_EQ (r.pop (a, 16), 0); r.handle (0xB1, 81, 0, 50); n = r.pop (a, 16); CHECK_EQ (n, 1); CHECK (a[0].type == Action::NextSection);
+    r.handle (0xB1, 81, 127, 1000); r.tick (1700); n = r.pop (a, 16); CHECK (n == 1 && a[0].type == Action::PrevSection); r.handle (0xB1, 81, 0, 1800); CHECK_EQ (r.pop (a, 16), 0);
     // D short = next song (on release), D long = prev song (while held)
     r.handle (0xB1, 83, 127, 100); r.tick (200); CHECK_EQ (r.pop (a, 16), 0); r.handle (0xB1, 83, 0, 250); n = r.pop (a, 16); CHECK_EQ (n, 1); CHECK (a[0].type == Action::NextSong);
     r.handle (0xB1, 83, 127, 1000); r.tick (1400); CHECK_EQ (r.pop (a, 16), 0); r.tick (1510); n = r.pop (a, 16); CHECK_EQ (n, 1); CHECK (a[0].type == Action::PrevSong);

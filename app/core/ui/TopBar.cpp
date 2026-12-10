@@ -16,10 +16,12 @@ void TopBar::paint (juce::Graphics& g, juce::Rectangle<int> r, int rightReserve)
         g.drawText (k, b.withTrimmedLeft (9), juce::Justification::centredLeft); g.setColour (text); g.setFont (font (14, true)); g.drawText (v, b.withTrimmedRight (9), juce::Justification::centredRight); x += w + 8; return b; };
     keyR_ = badge ("KEY", c.key.empty() ? juce::String ("-") : juce::String (c.key) + (c.capo > 0 ? " c" + juce::String (c.capo) : juce::String()), c.capo > 0 ? 92 : 70);
     { // tempo: [-] BPM [+] TAP. Keep the cluster inside the bar so it cannot cover the tuner or the settings button.
-        const int cluster = 30 + 4 + 84 + 4 + 30 + 4 + 44 + 8;
-        const int limit = r.getRight() - rightReserve;
-        if (x + cluster > limit) x = std::max (r.getX() + 160, limit - cluster);
         const bool clk = L.clockActive(); const bool clkSend = ed.core.store.lib.settings.midiClockMode == 1 && ! L.following();
+        const bool showSave = L.tempoEdited() && ! clk;
+        const int saveW = showSave ? 104 : 0;
+        const int cluster = 30 + 4 + 84 + 4 + 30 + 4 + 44 + 4 + saveW + 8;
+        const int limit = r.getRight() - rightReserve;
+        if (x + cluster > limit) x = std::max (r.getX() + 120, limit - cluster);
         auto small = [&] (const juce::String& t, int w, juce::Colour fill, juce::Colour border, juce::Colour fg) {
             juce::Rectangle<int> b (x, 15, w, 34); pill (g, b.toFloat(), fill, border, 8); g.setColour (fg); g.setFont (font (13, true)); g.drawText (t, b, juce::Justification::centred); x += w + 4; return b; };
         bpmMinusR_ = small ("-", 30, btn, btnBorder, clk ? dimmer : text);
@@ -28,9 +30,9 @@ void TopBar::paint (juce::Graphics& g, juce::Rectangle<int> r, int rightReserve)
         bpmPlusR_ = small ("+", 30, btn, btnBorder, clk ? dimmer : text);
         tapR_ = small ("TAP", 44, btn, btnBorder, text);
         tempoSaveR_ = {};
-        if (clk) small ("MIDI CLOCK", 86, card, accentText, accentText);
+        if (showSave) tempoSaveR_ = small ("SAVE " + juce::String ((int) std::round (L.storedSongBpm())) + juce::String::fromUTF8 ("→") + v, 100, meterHot, meterHot, juce::Colour (0xff1a1408));
+        else if (clk) small ("MIDI CLOCK", 86, card, accentText, accentText);
         else if (clkSend && L.playing()) small ("MIDI OUT", 72, card, accentText, accentText);
-        else if (L.tempoEdited()) tempoSaveR_ = small ("SAVE " + juce::String ((int) std::round (L.storedSongBpm())) + juce::String::fromUTF8 ("→") + v, 96, accentFill, accentFill, onAccent);
         x += 4;
     }
     bandR_ = {};

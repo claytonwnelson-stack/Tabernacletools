@@ -71,7 +71,7 @@ public:
     void setArrangement (const std::vector<std::string>& a, bool forSetlistOnly, const std::vector<int>& passBars = {}); // edits the song (or this setlist entry) + rebuilds
     bool songEnded() const { return songEnded_; }             // auto-advance ran off the end (or the leader's song ended)
     bool inLastSection() const { return ! chart_.sections.empty() && secIdx_ == (int) chart_.sections.size() - 1 && pass_ >= chart_.sections.back().repeat; }
-    bool showNextSong() const { return nextSongInfo().valid && (songEnded_ || (inLastSection() && pendingIdx_ < 0)); }
+    bool showNextSong() const { return nextSongInfo().valid && (songEnded_ || (! chart_.sections.empty() && secIdx_ == (int) chart_.sections.size() - 1)); }
     NextSongInfo nextSongInfo() const;
     std::vector<ServiceNote> activeNotes() const;             // service notes due now (song start / section / end / gap)
     void practiceSection (int idx, double nowSec);
@@ -154,7 +154,7 @@ private:
     bool following_ = false;
     bool followColors_ = false; SectionColorMap followDefaults_; std::map<std::string, std::vector<std::string>> followSongColors_;
     int pendingIdx_ = -1, pendingPass_ = 1, cueSeq_ = 0;
-    bool clickOn_ = false, clickHeldOff_ = false, tunerOpen_ = false, playing_ = false, settingsDirty_ = false; double beatPos_ = 0, lastTick_ = -1;
+    bool clickOn_ = false, clickHeldOff_ = false, tunerOpen_ = false, playing_ = false, settingsDirty_ = false; double beatPos_ = 0, lastTick_ = -1; int shownBar_ = -1;
     double songBpm_ = kDefaultBpm, clockBpm_ = 0, lastClockT_ = -1; View view_ = View::Full; double lastSectionCmd_ = -1e9;
     bool songEnded_ = false, tracksDrive_ = false;
     bool boost_ = false, swC_ = false, swD_ = false; std::string sceneName_; TapTempo tap_; int version_ = 0;

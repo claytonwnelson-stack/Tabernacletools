@@ -50,7 +50,8 @@ void MidiRouter::flushFactory (double t) {
         // Program change has no release, so a hold can never be timed. A second tap of the same
         // switch inside 0.4 s does the hold action instead (stop, click mute). Tap is the exception:
         // a second tap is another tempo tap, so fast tempos work. The tuner is the A+B combo.
-        const bool again = sh != "tap" && last.sw == sw && last.t >= 0 && t - last.t < 400.0 && ! lng.empty() && lng != sh;
+        // Tap stays a tap (fast tempos). Next stays next, so a quick second press does not become Previous.
+        const bool again = sh != "tap" && sh != "nextSection" && last.sw == sw && last.t >= 0 && t - last.t < 400.0 && ! lng.empty() && lng != sh;
         last.sw = sw; last.t = t;
         fire (u, sw, again);
     }

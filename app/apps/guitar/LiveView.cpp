@@ -38,8 +38,9 @@ void RigPanel::paint (juce::Graphics& g) {
       auto c2 = cell (2); pill (g, c2, btn, btnBorder, 10); g.setColour (text); g.drawText ("TUNER", c2, juce::Justification::centred);
       auto c3 = cell (3); const bool pl = L.playing(); pill (g, c3, pl ? card : btn, pl ? accentText : btnBorder, 10);
       const auto& ch = L.chart(); int bars = ch.sections.empty() ? 0 : ch.sections[(size_t) L.sectionIndex()].bars;
-      if (P.rig.click.countingIn.load()) { g.setColour (accentText); g.drawText ("COUNT-IN", c3, juce::Justification::centred); } else
-      g.setColour (pl ? accentText : text), g.drawText (L.clockActive() ? juce::String ("MIDI CLOCK") : pl ? (bars > 0 ? "BAR " + juce::String (std::min (bars, L.barInSection())) + "/" + juce::String (bars) : juce::String ("PLAYING")) : juce::String ("PLAY"), c3, juce::Justification::centred);
+      const bool counting = P.rig.click.countingIn.load() || (pl && L.beatInSection() < 0);
+      if (counting) { g.setColour (accentText); g.drawText ("COUNT-IN", c3, juce::Justification::centred); } else
+      g.setColour (pl ? accentText : text), g.drawText (L.clockActive() ? juce::String ("MIDI CLOCK") : pl ? (bars > 0 ? "BAR " + juce::String (L.barsCountdown()) : juce::String ("PLAYING")) : juce::String ("PLAY"), c3, juce::Justification::centred);
       ctl_ = { { c0, 0 }, { c1, 1 }, { c2, 2 }, { c3, 3 } };
       takeLead_ = {};
       if (P.sync().canTakeLead()) { takeLead_ = juce::Rectangle<float> (strip.getRight() - 120, strip.getBottom() + 6, 120, 28);
@@ -109,7 +110,7 @@ void RigPanel::paint (juce::Graphics& g) {
       bool lit[4] = { false, L.boostOn(), L.switchCOn(), L.switchDOn() }; Action::Type a[4] = { Action::Tap, Action::Boost, Action::SwitchC, Action::SwitchD }; drawUnit ("guitar", n, s, lit, a); }
     unitHdr ("SECTIONS (Chocolate Plus) - " + chName ("section"), "spare in bag");
     { const auto& c = L.chart(); int i = L.sectionIndex(); juce::String nx = i + 1 < (int) c.sections.size() ? "-> " + juce::String (c.sections[(size_t) i + 1].name).toUpperCase() : juce::String ("LAST SECTION");
-      juce::String n[4] = { "Play", "Next >", "Chorus", "Next Song" }; juce::String s[4] = { "HOLD OR DOUBLE-TAP: STOP", nx, "JUMP / LONG", "HOLD = PREV" };
+      juce::String n[4] = { "Play", "Next >", "Chorus", "Next Song" }; juce::String s[4] = { "HOLD OR DOUBLE-TAP: STOP", nx + "  / HOLD = PREV", "JUMP / LONG", "HOLD = PREV SONG" };
       bool lit[4] = { false, false, false, false }; Action::Type a[4] = { Action::PlayStart, Action::NextSection, Action::JumpChorus, Action::NextSong };
       const auto tg = wr::sectionSwitchTargets (c, i, L.pass()); uint32_t col[4] = { 0, 0, 0, 0 }; const int idx[3] = { tg.prev, tg.next, tg.chorus };
       for (int k = 0; k < 3; ++k) if (idx[k] >= 0) col[k] = wr::colorArgbOr (wr::effectiveSectionColor (c.sections[(size_t) idx[k]], P.store.lib.settings.sectionColors), 0xff8a93a6);
@@ -136,15 +137,19 @@ void RigPanel::paint (juce::Graphics& g) {
 
 void RigPanel::mouseDown (const juce::MouseEvent& e) {
     held_ = -1; heldLong_ = false;
-    for (int i = 0; i < (int) switches_.size(); ++i)
-        if (switches_[(size_t) i].first.contains (e.position) && switches_[(size_t) i].second == wr::Action::PlayStart) {
+    for (int i = 0; i < (int) switches_.size(); ++i) {
+        auto act = switches_[(size_t) i].second;
+        if (switches_[(size_t) i].first.contains (e.position) && (act == wr::Action::PlayStart || act == wr::Action::NextSection)) {
             held_ = i; heldAt_ = juce::Time::getMillisecondCounterHiRes(); startTimerHz (20); return;
         }
+    }
 }
 void RigPanel::timerCallback() {
-    if (held_ < 0 || heldLong_) return;
+    if (held_ < 0 || heldLong_ || held_ >= (int) switches_.size()) return;
     if (juce::Time::getMillisecondCounterHiRes() - heldAt_ >= 700.0) { // same 0.7 s as the section footswitch
-        heldLong_ = true; wr::Action a; a.type = wr::Action::TransportStop; ed.proc.live().handle (a, ed.proc.nowSec()); repaint();
+        heldLong_ = true; wr::Action a;
+        a.type = switches_[(size_t) held_].second == wr::Action::NextSection ? wr::Action::PrevSection : wr::Action::TransportStop;
+        ed.proc.live().handle (a, ed.proc.nowSec()); repaint();
     }
 }
 void RigPanel::mouseUp (const juce::MouseEvent& e) {
@@ -156,9 +161,10 @@ void RigPanel::mouseUp (const juce::MouseEvent& e) {
         if (c.second == 0) L.setClickOn (! L.clickOn()); else if (c.second == 1) L.toggleClickMute(); else if (c.second == 2) L.setTunerOpen (true); else P.sync().requestPlay (! L.playing(), P.nowSec());
         held_ = -1; repaint(); return; }
     for (int i = 0; i < (int) switches_.size(); ++i) if (switches_[(size_t) i].first.contains (p)) {
-        if (switches_[(size_t) i].second == wr::Action::PlayStart) {
-            if (! heldLong_) { wr::Action a; a.type = wr::Action::PlayStart; P.live().handle (a, P.nowSec()); } // a long hold already sent Stop
-        } else { wr::Action a; a.type = switches_[(size_t) i].second; P.live().handle (a, P.nowSec()); }
+        auto act = switches_[(size_t) i].second;
+        if (act == wr::Action::PlayStart || act == wr::Action::NextSection) {
+            if (! heldLong_) { wr::Action a; a.type = act; P.live().handle (a, P.nowSec()); } // a long hold already sent Stop or Previous
+        } else { wr::Action a; a.type = act; P.live().handle (a, P.nowSec()); }
         held_ = -1; repaint(); return;
     }
     held_ = -1;

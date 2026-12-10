@@ -45,7 +45,20 @@ void ClickEngine::processRange (float* const* outs, int numOuts, int off, int n)
     float* L = cl ? cl + off : (cr ? cr + off : nullptr); float* R = cr ? cr + off : L;
     auto cp = params();
     if (linkBeat_ == linkBeat_) { if (click_.lockTo (linkBeat_, clickBpb_)) linkReseats.fetch_add (1); linkBeat_ = std::numeric_limits<double>::quiet_NaN(); }
-    if (L) { click_.process (L, R, n, cp); for (int s = 0; s < n; ++s) { L[s] = clampf (L[s], -1, 1); R[s] = clampf (R[s], -1, 1); } }
+    // Count-in is the clicks before the first section. The click bus is often out 2, which a
+    // 4-cable rig does not monitor, so also mix the count-in onto outs 1/2.
+    const bool fan = click_.countingIn() && co != 0 && numOuts > 0 && outs[0] != nullptr;
+    if (fan) {
+        for (int o = 0; o < n; o += (int) scratch_.size()) {
+            const int m = std::min ((int) scratch_.size(), n - o);
+            std::fill (scratch_.begin(), scratch_.begin() + m, 0.0f);
+            click_.process (scratch_.data(), scratch_.data(), m, cp);
+            auto add = [&] (float* dst) { if (dst == nullptr) return; for (int i = 0; i < m; ++i) dst[off + o + i] = clampf (dst[off + o + i] + scratch_[(size_t) i], -1.0f, 1.0f); };
+            add (L); if (R != L) add (R);
+            if (outs[0] != cl) add (outs[0]);
+            if (numOuts > 1 && outs[1] != nullptr && outs[1] != cl && outs[1] != cr) add (outs[1]);
+        }
+    } else if (L) { click_.process (L, R, n, cp); for (int s = 0; s < n; ++s) { L[s] = clampf (L[s], -1, 1); R[s] = clampf (R[s], -1, 1); } }
     else { // no click output on this device: keep the bar grid (cue timing, count-in) running silently
         for (int o = 0; o < n; o += (int) scratch_.size()) { const int k = std::min ((int) scratch_.size(), n - o); std::fill (scratch_.begin(), scratch_.begin() + k, 0.0f); cp.gain = 0; cp.cueGain = 0; click_.process (scratch_.data(), scratch_.data(), k, cp); } }
     clickBeat.store (click_.beatInBar()); clickBar.store (click_.bar()); countingIn.store (click_.countingIn());
