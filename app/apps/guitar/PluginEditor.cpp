@@ -36,7 +36,7 @@ void TabernacleGuitarEditor::paint (juce::Graphics& g) {
     pill (g, juce::Rectangle<float> (18, 14, 246, 36), bg, cardBorder, 10);
     const char* names[] = { "LIVE", "SETLIST", "WORKSHOP" };
     for (int i = 0; i < 3; ++i) { auto r = tabRect (i).toFloat(); bool on = (int) page_ == i; if (on) { g.setColour (orange); g.fillRoundedRectangle (r, 7); }
-        g.setColour (on ? onAccent : dim); g.setFont (font (12, true)); g.drawText (names[i], r, juce::Justification::centred); }
+        g.setColour (juce::Colours::white); g.setFont (font (12, true)); g.drawText (names[i], r, juce::Justification::centred); }
     juce::Rectangle<int> info (280, 0, getWidth() - 280 - 150, 64);
     if (page_ == Page::Live) live_->paintTopBar (g, info);
     else if (page_ == Page::Setlist) setlist_->paintTopBar (g, info);

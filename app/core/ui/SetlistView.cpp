@@ -21,7 +21,7 @@ SetlistView::SetlistView (CoreEditor& e) : ed (e) {
     paste_.onClick = [this] { if (ed.requireAccess (wr::Feature::Import)) pasteChart(); };
     sets_.onClick = [this] { juce::PopupMenu m; for (auto& s : ed.core.store.lib.setlists) { auto d = s.date; m.addItem (juce::String (d) + "  " + juce::String (s.name) + "  (" + juce::String ((int) s.entries.size()) + " songs)", [this, d] { loadSet (d); }); }
         m.addSeparator(); m.addItem ("New set for next Sunday", [this] { auto t = juce::Time::getCurrentTime(); int dw = t.getDayOfWeek(); t += juce::RelativeTime::days ((7 - dw) % 7 == 0 ? 7 : (7 - dw) % 7);
-            working_ = Setlist(); working_.name = "Sunday"; working_.date = t.formatted ("%Y-%m-%d").toStdString(); date_.setText (working_.date); name_.setText (working_.name); repaint(); });
+            working_ = Setlist(); working_.name = "New Setlist"; working_.date = t.formatted ("%Y-%m-%d").toStdString(); date_.setText (working_.date); name_.setText (working_.name); repaint(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&sets_)); };
 }
 
@@ -109,7 +109,7 @@ void SetlistView::paint (juce::Graphics& g) {
         auto& s = lib.songs[(size_t) i]; juce::Rectangle<int> row (lr.getX(), y, lr.getWidth(), 52); if (row.getBottom() > lr.getBottom()) break;
         pill (g, row.toFloat().reduced (0, 3), card, cardBorder, 10);
         g.setColour (text); g.setFont (font (15, true)); g.drawText (s.chart.title, row.reduced (12, 0).withTrimmedRight (120), juce::Justification::centredLeft, true);
-        g.setColour (dim); g.setFont (font (11, true)); g.drawText ("KEY " + juce::String (s.chart.key) + "  BPM " + juce::String ((int) s.chart.bpm), row.reduced (12, 0).withTrimmedRight (30), juce::Justification::centredRight);
+        g.setColour (dim); g.setFont (font (11, true)); g.drawText ("KEY " + juce::String (s.chart.key) + "  BPM " + juce::String ((int) s.chart.bpm), row.reduced (12, 0).withTrimmedRight (120), juce::Justification::centredRight);
         bool inSet = std::any_of (working_.entries.begin(), working_.entries.end(), [&] (const SetlistEntry& e) { return e.songId == s.id; });
         g.setColour (inSet ? accentText : accentFill); g.setFont (font (18, true)); g.drawText (inSet ? "v" : "+", row.withTrimmedLeft (row.getWidth() - 30), juce::Justification::centred);
         { juce::Rectangle<int> edb (row.getRight() - 108, row.getY() + 8, 70, row.getHeight() - 16); pill (g, edb.toFloat(), btn, btnBorder, 8); g.setColour (text); g.setFont (font (13, true)); g.drawText ("Edit", edb, juce::Justification::centred); editHits_.push_back ({ edb, i }); }

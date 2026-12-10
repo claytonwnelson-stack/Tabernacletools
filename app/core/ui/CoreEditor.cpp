@@ -233,7 +233,9 @@ void CoreEditor::SettingsPanel::addMenu (Level& L, const juce::PopupMenu& menu) 
         if (item.isSectionHeader) { L.rows.push_back ({ item.text, {}, false, false, {} }); continue; }
         if (item.subMenu != nullptr && item.subMenu->getNumItems() > 0) {
             juce::PopupMenu sub = *item.subMenu; auto title = item.text; bool close = L.closeOnPick;
-            L.rows.push_back ({ title, "Opens a list", false, item.isEnabled, [this, title, sub, close] {
+            juce::String current;
+            for (juce::PopupMenu::MenuItemIterator subIt (sub); subIt.next();) { auto subItem = subIt.getItem(); if (subItem.isTicked && subItem.text.isNotEmpty()) { current = subItem.text; break; } }
+            L.rows.push_back ({ title, current.isNotEmpty() ? current : juce::String ("Opens a list"), false, item.isEnabled, [this, title, sub, close] {
                 Level child; child.kind = KMenu; child.title = title; child.closeOnPick = close;
                 child.blurb = close ? "Pick one. This screen closes after you choose." : "Pick one.";
                 addMenu (child, sub); nav.push_back (std::move (child)); scroll = 0; repaint();
