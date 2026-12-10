@@ -71,7 +71,7 @@ public:
 class Boost : public Pedal {
 public:
     Boost() { type = "boost"; displayName = "Boost"; category = PedalCategory::Drive;
-        addParam ("gain", "Gain", 0, 15, 6, "dB"); addParam ("bass", "Bass", -6, 6, 0, "dB"); addParam ("treble", "Treble", -6, 6, 1, "dB"); }
+        addParam ("gain", "Gain", 0, 15, 3, "dB"); addParam ("bass", "Bass", -6, 6, 0, "dB"); addParam ("treble", "Treble", -6, 6, 1, "dB"); }
     Biquad bl, br, tl, tr;
     void onParamsChanged() override { bl.setShelf (fs_, 150, p (1), false); br.b0 = bl.b0; br.b1 = bl.b1; br.b2 = bl.b2; br.a1 = bl.a1; br.a2 = bl.a2;
         tl.setShelf (fs_, 3000, p (2), true); tr.b0 = tl.b0; tr.b1 = tl.b1; tr.b2 = tl.b2; tr.a1 = tl.a1; tr.a2 = tl.a2; }
@@ -111,24 +111,24 @@ class Overdrive : public DriveBase { // Tube Screamer-ish: mid hump, soft clip, 
 public:
     Overdrive() { type = "overdrive"; displayName = "Overdrive"; category = PedalCategory::Drive;
         addParam ("drive", "Drive", 0, 1, 0.4f); addParam ("tone", "Tone", 0, 1, 0.5f); addParam ("level", "Level", -18, 12, 0, "dB"); }
-    void onPrepare() override { aaIn.setLP (fs_, 9000, 0.707f); post1.setLP (fs_, 7000, 0.707f); post2.setHP (fs_, 60, 0.707f); }
+    void onPrepare() override { aaIn.setLP (fs_, 8000, 0.707f); post1.setLP (fs_, 5200, 0.707f); post2.setHP (fs_, 60, 0.707f); }
     void onParamsChanged() override {
-        pre.setHP (fs_, 720, 0.6f); preGain = 1.0f + 60.0f * p (0) * p (0);
-        tone.setLP (fs_, 900.0f * std::pow (8.0f, p (1)), 0.707f); outGain = dbg (p (2)) * 0.6f; cleanMix = 0.6f;
+        pre.setHP (fs_, 720, 0.6f); preGain = 1.0f + 28.0f * p (0) * p (0); // was 60: high drive got harsh
+        tone.setLP (fs_, 700.0f * std::pow (6.0f, p (1)), 0.8f); outGain = dbg (p (2)) * 0.45f; cleanMix = 0.55f;
     }
-    float clip (float x) override { return softClip (x) * 0.7f; }
+    float clip (float x) override { return softClip (x * 0.72f) * 0.85f; }
 };
 
 class Klon : public DriveBase { // clean + clipped blend, treble control
 public:
     Klon() { type = "klon"; displayName = "Transparent Boost-Drive"; category = PedalCategory::Drive;
-        addParam ("gain", "Gain", 0, 1, 0.3f); addParam ("treble", "Treble", 0, 1, 0.5f); addParam ("output", "Output", -18, 12, 0, "dB"); }
-    void onPrepare() override { aaIn.setLP (fs_, 10000, 0.707f); post1.setLP (fs_, 8000, 0.707f); post2.setHP (fs_, 40, 0.707f); }
+        addParam ("gain", "Gain", 0, 1, 0.3f); addParam ("treble", "Treble", 0, 1, 0.5f); addParam ("output", "Output", -18, 12, -3, "dB"); }
+    void onPrepare() override { aaIn.setLP (fs_, 9000, 0.707f); post1.setLP (fs_, 6500, 0.707f); post2.setHP (fs_, 40, 0.707f); }
     void onParamsChanged() override {
-        pre.setPeak (fs_, 1000, 0.7f, 6.0f * p (0)); preGain = 1.0f + 30.0f * p (0);
-        tone.setShelf (fs_, 2000, -8.0f + 16.0f * p (1), true); outGain = dbg (p (2)) * 0.7f; cleanMix = 1.0f - 0.6f * p (0);
+        pre.setPeak (fs_, 1000, 0.7f, 4.0f * p (0)); preGain = 1.0f + 14.0f * p (0); // high gain stays clean, not fizzy
+        tone.setShelf (fs_, 2200, -6.0f + 10.0f * p (1), true); outGain = dbg (p (2)) * 0.5f; cleanMix = 1.0f - 0.45f * p (0);
     }
-    float clip (float x) override { return std::clamp (x, -1.0f, 1.0f) * 0.4f + softClip (x) * 0.3f; }
+    float clip (float x) override { return softClip (x * 0.65f) * 0.9f; }
 };
 
 class Distortion : public DriveBase { // RAT-ish: big gain, hard clip, filter
@@ -240,16 +240,74 @@ public:
 
 class Synth9 : public TrackedKeys {
 public:
-    Synth9() { type = "synth9"; displayName = "Guitar Synth"; category = PedalCategory::Synth; wantsPitch = true;
-        addParam ("cutoff", "Cutoff", 300, 8000, 2500, "Hz"); addParam ("attack", "Attack", 0.005f, 3, 0.3f, "s"); addParam ("synth", "Synth", 0, 1, 0.8f); addParam ("dry", "Dry", 0, 1, 0.2f); addChoice ("octave", "Octave", { "-1", "0", "+1" }, 1); }
-    float lastC = -1, lastA = -1;
+    // type stays "synth9" so saved rigs load. The display name is Pad Synth.
+    Synth9() { type = "synth9"; displayName = "Pad Synth"; category = PedalCategory::Synth; wantsPitch = true;
+        addParam ("cutoff", "Cutoff", 300, 8000, 2500, "Hz"); addParam ("attack", "Attack", 0.005f, 3, 0.3f, "s"); addParam ("synth", "Synth", 0, 1, 0.8f); addParam ("dry", "Dry", 0, 1, 0.2f); addChoice ("octave", "Octave", { "-1", "0", "+1" }, 1);
+        addChoice ("preset", "Pad", { "Classic", "Air", "Church", "Halo" }, 0); }
+    float lastC = -1, lastA = -1; int lastPreset = -1;
     void applyVoice() override {
         kp = wk::Params(); kp.delayOn = false; kp.reverbOn = false; kp.master = -3; kp.organOn = kp.pianoOn = false; kp.padOn = true;
-        kp.padCutoff = p (0); kp.padAttack = p (1); kp.padRelease = 1.2f; kp.padShimmer = 0.1f; lastC = p (0); lastA = p (1); eng.setParams (kp);
+        kp.padCutoff = p (0); kp.padAttack = p (1); kp.padRelease = 1.2f; kp.padShimmer = 0.1f;
+        int pr = pi (5); lastPreset = pr; lastC = p (0); lastA = p (1);
+        if (pr == 1) { kp.padDetune = 0.85f; kp.padShimmer = 0.55f; kp.padRelease = 3.2f; kp.padWidth = 1.0f; kp.padMotion = 0.55f; kp.padCutoff = std::min (p (0), 1600.0f); } // Air
+        else if (pr == 2) { kp.padAttack = std::max (p (1), 0.9f); kp.padRelease = 4.5f; kp.padSub = 0.55f; kp.padShimmer = 0.22f; kp.padDetune = 0.28f; kp.padCutoff = std::min (p (0), 1200.0f); } // Church
+        else if (pr == 3) { kp.padShimmer = 0.75f; kp.padDetune = 0.95f; kp.padRelease = 3.8f; kp.padMotion = 0.7f; kp.padWidth = 1.0f; kp.padCutoff = p (0) * 0.65f; } // Halo
+        eng.setParams (kp);
     }
-    void onParamsChanged() override { if (std::abs (lastC - p (0)) > 20 || std::abs (lastA - p (1)) > 0.01f) applyVoice(); }
+    void onParamsChanged() override { if (std::abs (lastC - p (0)) > 20 || std::abs (lastA - p (1)) > 0.01f || pi (5) != lastPreset) applyVoice(); }
     float dryLevel() override { return p (3); } float wetLevel() override { return p (2); }
     int octaveShift() override { return pi (4) - 1; }
+};
+
+// Selectable wave, tracked from the guitar. One oscillator plus a gentle lowpass (keeps the iPad cool).
+class WaveSynth : public Pedal {
+public:
+    WaveSynth() { type = "wavesynth"; displayName = "Wave Synth"; category = PedalCategory::Synth; wantsPitch = true;
+        addChoice ("wave", "Wave", { "Sine", "Square", "Saw", "Triangle" }, 0); addParam ("level", "Level", -24, 6, -8, "dB"); addParam ("dry", "Dry", 0, 1, 0.2f); }
+    OnePole lp; float phase = 0, hz = 0;
+    void onPrepare() override { lp.set (fs_, 3500); }
+    void onReset() override { phase = 0; hz = 0; lp.z = 0; }
+    void render (float* L, float* R, int n, const ProcessContext& ctx) override {
+        int wave = pi (0); float g = dbg (p (1)) * 0.35f, dry = p (2);
+        float target = (ctx.trackerRunning && ctx.pitchConf > 0.65f && ctx.pitchHz > 50.0f && ctx.pitchHz < 1400.0f) ? ctx.pitchHz : 0.0f;
+        hz = target > 0 ? (hz <= 0 ? target : hz * 0.8f + target * 0.2f) : 0.0f;
+        for (int s = 0; s < n; ++s) {
+            float x = 0.5f * (L[s] + R[s]);
+            float y = x * 0.7f; // audible even before the tracker locks (and in the offline tests)
+            if (hz > 0) {
+                phase += hz / fs_; if (phase >= 1.0f) phase -= 1.0f;
+                float w = 0;
+                if (wave == 0) w = std::sin (k2Pi * phase);
+                else if (wave == 1) w = phase < 0.5f ? 0.6f : -0.6f;
+                else if (wave == 2) w = 2.0f * phase - 1.0f;
+                else w = phase < 0.5f ? (4.0f * phase - 1.0f) : (3.0f - 4.0f * phase);
+                y = x * dry + lp.lp (w) * g;
+            }
+            L[s] = y; R[s] = y;
+        }
+    }
+};
+
+// Body + string filter so an electric or a piezo sits in an acoustic range. A few biquads, no samples.
+class AcousticSim : public Pedal {
+public:
+    AcousticSim() { type = "acoustic"; displayName = "Acoustic Guitar"; category = PedalCategory::Utility;
+        addParam ("body", "Body", 0, 1, 0.6f); addParam ("string", "String", 0, 1, 0.5f); addParam ("level", "Level", -18, 6, 0, "dB"); }
+    Biquad bL, bR, boxL, boxR, cutL, cutR;
+    void onParamsChanged() override {
+        float bodyDb = 1.5f + 7.0f * p (0), boxDb = 1.0f + 4.0f * p (0);
+        bL.setPeak (fs_, 105, 0.9f, bodyDb); bR = bL; boxL.setPeak (fs_, 220, 0.8f, boxDb); boxR = boxL;
+        float cut = -1.5f - 7.0f * (1.0f - p (1));
+        cutL.setPeak (fs_, 4200, 1.1f, cut); cutR = cutL;
+    }
+    void onReset() override { bL.reset(); bR.reset(); boxL.reset(); boxR.reset(); cutL.reset(); cutR.reset(); }
+    void render (float* L, float* R, int n, const ProcessContext&) override {
+        float g = dbg (p (2)) * 0.85f;
+        for (int s = 0; s < n; ++s) {
+            L[s] = cutL.process (boxL.process (bL.process (L[s]))) * g;
+            R[s] = cutR.process (boxR.process (bR.process (R[s]))) * g;
+        }
+    }
 };
 
 // ============================================================ MODULATION
@@ -483,7 +541,7 @@ template <class T> Entry E (bool priority) { T t; return { { t.type, t.displayNa
 const std::vector<Entry>& registry() {
     static const std::vector<Entry> r = {
         E<Compressor> (true), E<Boost> (true), E<Overdrive> (true), E<Klon> (false), E<Distortion> (false), E<Fuzz> (true),
-        E<OctaveDown> (true), E<PolyOctave> (false), E<Harmonizer> (false), E<Key9> (false), E<Synth9> (false),
+        E<OctaveDown> (true), E<PolyOctave> (false), E<Harmonizer> (false), E<Key9> (false), E<Synth9> (false), E<WaveSynth> (false), E<AcousticSim> (false),
         E<Chorus> (true), E<Univibe> (false), E<Rotary> (false), E<Tremolo> (true), E<Phaser> (false),
         E<Delay> (true), E<Reverb> (true), E<Shimmer> (true), E<Freeze> (true), E<Looper> (false), E<EQ> (true), E<VolumeSwell> (false),
         // v0.9 circuit-modelled pedals + amp/cab
@@ -498,7 +556,10 @@ const std::vector<Entry>& registry() {
 } // namespace
 
 const std::vector<PedalInfo>& pedalCatalog() { static std::vector<PedalInfo> v = [] { std::vector<PedalInfo> o; for (auto& e : registry()) o.push_back (e.info); return o; }(); return v; }
-std::unique_ptr<Pedal> createPedal (const std::string& type) { for (auto& e : registry()) if (e.info.type == type) return e.make(); return nullptr; }
+std::unique_ptr<Pedal> createPedal (const std::string& type) {
+    for (auto& e : registry()) if (e.info.type == type) { auto p = e.make(); if (p) p->ensureLevelKnob(); return p; }
+    return nullptr;
+}
 bool loadCabImpulse (Pedal& p, const float* d, int len, double sr) {
     if (auto* a = dynamic_cast<AmpModel*> (&p)) return a->loadImpulse (d, len, sr);
     if (auto* c = dynamic_cast<CabSim*> (&p)) return c->loadImpulse (d, len, sr);

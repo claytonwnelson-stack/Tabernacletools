@@ -132,7 +132,9 @@ void RigPanel::paint (juce::Graphics& g) {
         g.setColour (dim); g.setFont (font (12)); g.drawText (t, a.removeFromLeft (56), juce::Justification::centredLeft);
         for (int k = 0; k < 8; ++k) { float th2 = (float) k / 8.0f; g.setColour (lvl > th2 * 0.9f ? (k > 6 ? clip : k > 5 ? meterHot : green) : line); g.fillRect (a.getX() + (float) k * 9.0f, a.getY() + 4.0f, 7.0f, 10.0f); }
         float db = juce::Decibels::gainToDecibels (lvl, -60.0f); g.setColour (dim); g.drawText (juce::String (db, 0) + " dB", a.withTrimmedLeft (78), juce::Justification::centredLeft); };
-    bar ("Input", std::sqrt (P.rig.inLevel.load()), m.removeFromLeft (m.getWidth() / 2)); bar ("Output", std::sqrt (std::max (P.rig.outPeakPre.load(), P.rig.outPeakPost.load())), m);
+    float outPk = std::max (P.rig.outPeakPre.load(), P.rig.outPeakPost.load());
+    outHold_ = outPk > outHold_ ? outPk : outHold_ * 0.9f; // short hold so the dB number can be read
+    bar ("Input", std::sqrt (P.rig.inLevel.load()), m.removeFromLeft (m.getWidth() / 2)); bar ("Out", outHold_, m);
 }
 
 void RigPanel::mouseDown (const juce::MouseEvent& e) {

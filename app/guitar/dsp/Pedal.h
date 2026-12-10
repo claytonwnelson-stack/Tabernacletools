@@ -2,6 +2,7 @@
 #pragma once
 #include "../third_party/wk/Engine.h"
 #include "audio/DspUtil.h"
+#include <cmath>
 #include <string>
 #include <vector>
 #include <memory>
@@ -43,6 +44,11 @@ public:
     float getParam (int i) const { return (i >= 0 && i < numParams()) ? target_[(size_t) i] : 0.0f; }
     float getParam (const std::string& id) const { return getParam (paramIndex (id)); }
     float normalised (int i) const { auto& s = specs_[(size_t) i]; return (getParam (i) - s.min) / (s.max - s.min); }
+    // Pedals with no level / volume / output get one, so every sound can be matched.
+    void ensureLevelKnob() {
+        if (autoLevel_ >= 0 || paramIndex ("level") >= 0 || paramIndex ("volume") >= 0 || paramIndex ("output") >= 0) return;
+        addParam ("level", "Level", -24, 12, 0, "dB"); autoLevel_ = numParams() - 1;
+    }
 
     // --- enable (click-free 8 ms ramp)
     void setEnabled (bool e) { enabled_ = e; }
@@ -74,6 +80,7 @@ public:
             std::copy (L, L + n, dryL_.data()); std::copy (R, R + n, dryR_.data());
             render (L, R, n, ctx);
             for (int s = 0; s < n; ++s) { float g = g0 + (g1 - g0) * (float) s / (float) n; L[s] = dryL_[(size_t) s] + (L[s] - dryL_[(size_t) s]) * g; R[s] = dryR_[(size_t) s] + (R[s] - dryR_[(size_t) s]) * g; }
+            applyAutoLevel (L, R, n);
         } else {
             // spillover: the input is gated by the enable ramp, the wet signal always plays out.
             if (g0 == 0.0f && g1 == 0.0f && idleBlocks_ > idleLimit_) return;
@@ -82,6 +89,7 @@ public:
             float e = 0;
             for (int s = 0; s < n; ++s) { e = std::max (e, std::abs (L[s]) + std::abs (R[s])); L[s] += dryL_[(size_t) s]; R[s] += dryR_[(size_t) s]; }
             if (g1 == 0.0f && e < 1.0e-5f) ++idleBlocks_; else idleBlocks_ = 0;
+            applyAutoLevel (L, R, n);
         }
     }
 
@@ -111,7 +119,13 @@ private:
         }
         if (changed) onParamsChanged();
     }
-    std::vector<ParamSpec> specs_; std::vector<float> target_, cur_;
+    void applyAutoLevel (float* L, float* R, int n) {
+        if (autoLevel_ < 0) return;
+        float g = std::pow (10.0f, cur_[(size_t) autoLevel_] / 20.0f);
+        if (std::abs (g - 1.0f) < 1.0e-4f) return;
+        for (int s = 0; s < n; ++s) { L[s] *= g; R[s] *= g; }
+    }
+    std::vector<ParamSpec> specs_; std::vector<float> target_, cur_; int autoLevel_ = -1;
     std::vector<float> dryL_, dryR_;
     bool enabled_ = false, prepared_ = false; float gain_ = 0.0f; int idleBlocks_ = 1 << 20, idleLimit_ = 100;
 };

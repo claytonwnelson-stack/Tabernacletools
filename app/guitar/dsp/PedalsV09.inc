@@ -7,10 +7,19 @@
 class GermaniumFuzz : public DriveBase {
 public:
     GermaniumFuzz() { type = "gefuzz"; displayName = "Germanium Bender Fuzz"; category = PedalCategory::Drive;
-        addParam ("attack", "Attack", 0, 1, 0.7f); addParam ("level", "Level", -24, 6, -8, "dB"); }
-    void onPrepare() override { aaIn.setLP (fs_, 8000, 0.707f); post1.setLP (fs_, 4500, 0.707f); post2.setHP (fs_, 90, 0.707f); }
-    void onParamsChanged() override { pre.setHP (fs_, 200, 0.7f); preGain = 3.0f + 200.0f * p (0) * p (0); tone.setPeak (fs_, 1200, 0.8f, 3.0f); outGain = dbg (p (1)) * 0.5f; cleanMix = 0; }
-    float clip (float x) override { float y = asymClip (x, 0.35f); return std::clamp (y * 1.4f, -0.9f, 0.8f); }
+        addParam ("attack", "Attack", 0, 1, 0.7f); addParam ("level", "Level", -24, 6, -8, "dB");
+        addParam ("smooth", "Smooth", 0, 1, 0.4f); addParam ("tone", "Tone", 0, 1, 0.45f); }
+    void onPrepare() override { aaIn.setLP (fs_, 7000, 0.707f); post1.setLP (fs_, 4000, 0.707f); post2.setHP (fs_, 90, 0.707f); }
+    void onParamsChanged() override {
+        float sm = p (2);
+        pre.setHP (fs_, 180, 0.7f); preGain = (2.2f + 120.0f * p (0) * p (0)) * (1.0f - 0.4f * sm);
+        tone.setLP (fs_, 700.0f * std::pow (7.0f, p (3)), 0.75f); outGain = dbg (p (1)) * 0.45f; cleanMix = 0.08f * sm;
+    }
+    float clip (float x) override {
+        float y = asymClip (x, 0.28f); float sm = p (2);
+        y = y * (1.0f - sm) + softClip (y) * sm;
+        return std::clamp (y * (1.15f - 0.35f * sm), -0.85f, 0.75f);
+    }
 };
 
 // Four-stage silicon fuzz with passive mid-scooped tone (circuit: "triangle/ram's head" 4-transistor fuzz/sustainer).
