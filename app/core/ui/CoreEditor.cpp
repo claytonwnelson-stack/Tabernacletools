@@ -97,9 +97,7 @@ void CoreEditor::coreLayout() {
     tbar_->setBounds (getLocalBounds().withTrimmedBottom (core.practiceMode() ? 56 : 0).removeFromBottom (56));
 }
 void CoreEditor::askText (const juce::String& title, const juce::String& msg, const std::string& initial, std::function<void (juce::String)> done) {
-    auto* w = new juce::AlertWindow (title, msg, juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("t", juce::String (initial)); w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0);
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, done] (int r) { if (r == 1) done (w->getTextEditorContents ("t")); }), true);
+    wr::ui::promptLine (this, title, msg, juce::String (initial), {}, {}, 0, [done] (juce::String t, int) { if (done) done (t); });
 }
 void CoreEditor::chooseImage (bool logo) {
     chooser_ = std::make_unique<juce::FileChooser> (logo ? "Logo image" : "Background image", juce::File(), "*.jpg;*.jpeg;*.png;*.heic", true, false, this);

@@ -11,6 +11,7 @@ public:
     void resized() override;
     void paintTopBar (juce::Graphics&, juce::Rectangle<int>);
     void mouseDown (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
 private:

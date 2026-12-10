@@ -75,6 +75,11 @@ void addFootPedalSettings (CoreEditor&, juce::PopupMenu&);                      
 void paintNextSongCard (juce::Graphics&, juce::Rectangle<float> area, const wr::NextSongInfo&, bool songEnded);
 void paintNotesBanner (juce::Graphics&, juce::Rectangle<float> area, const std::vector<wr::ServiceNote>&);
 juce::String noteWhenText (const std::string& at);
+// One line of text on the main window (not a JUCE alert). iPad alerts never receive keyboard input.
+// choices empty = no picker. onOk is not called on Cancel.
+void promptLine (juce::Component* host, const juce::String& title, const juce::String& message, const juce::String& initial,
+                 const juce::String& placeholder, const juce::StringArray& choices, int choiceIndex,
+                 std::function<void (juce::String text, int choice)> onOk);
 // add / remove service notes; written = the song's written chart (section choices for "when")
 void editServiceNotes (std::vector<wr::ServiceNote> notes, const wr::Chart& written, juce::Component* anchor, std::function<void (std::vector<wr::ServiceNote>)> done);
 void showSongMenu (CoreEditor&, juce::Rectangle<int> anchorInEditor);     // Live title tap: arrangement, notes, practice

@@ -25,7 +25,23 @@ SetlistView::SetlistView (CoreEditor& e) : ed (e) {
 }
 
 void SetlistView::refresh() { const auto& cur = ed.core.live().setlist(); if (! cur.date.empty()) loadSet (cur.date); else if (! ed.core.store.lib.setlists.empty()) loadSet (ed.core.store.lib.setlists.front().date); }
-void SetlistView::loadSet (const std::string& d) { if (auto* s = ed.core.store.lib.setlist (d)) working_ = *s; date_.setText (working_.date, false); name_.setText (working_.name, false); repaint(); }
+std::unique_ptr<juce::ComponentTraverser> SetlistView::createKeyboardFocusTraverser() {
+    struct Quiet : juce::KeyboardFocusTraverser {
+        juce::Component* getDefaultComponent (juce::Component*) override { return nullptr; }
+        juce::Component* getNextComponent (juce::Component*) override { return nullptr; }
+        juce::Component* getPreviousComponent (juce::Component*) override { return nullptr; }
+    };
+    return std::make_unique<Quiet>();
+}
+void SetlistView::loadSet (const std::string& d) {
+    if (auto* s = ed.core.store.lib.setlist (d)) working_ = *s;
+    auto put = [] (juce::TextEditor& e, const juce::String& s) {
+        if (e.hasKeyboardFocus (true) || e.getText() == s) return; // don't pull the set name into edit mode
+        e.setText (s, false);
+        if (e.hasKeyboardFocus (true)) juce::Component::unfocusAllComponents();
+    };
+    put (date_, juce::String (working_.date)); put (name_, juce::String (working_.name)); repaint();
+}
 
 void SetlistView::saveSet() {
     working_.date = date_.getText().trim().toStdString(); working_.name = name_.getText().trim().toStdString(); if (working_.date.empty()) working_.date = juce::Time::getCurrentTime().formatted ("%Y-%m-%d").toStdString();
@@ -152,10 +168,9 @@ void SetlistView::entryMenu (int idx) {
     if (! ed.core.store.lib.settings.deviceName.empty()) { auto me = ed.core.store.lib.settings.deviceName; leads.addItem (juce::String (me) + " (this iPad)", true, currentLead == me, [this, idx, me] { working_.entries[(size_t) idx].bandLeader = me; repaint(); }); }
     for (auto& mem : ed.core.sync().roster().members()) if (mem.connected && ! mem.name.empty() && mem.name != "?") { auto n = mem.name; leads.addItem (juce::String (n), true, currentLead == n, [this, idx, n] { working_.entries[(size_t) idx].bandLeader = n; repaint(); }); }
     leads.addItem ("Type a name...", [this, idx] {
-        auto* w = new juce::AlertWindow ("Song leader", "The co-leader who leads this song. Leave blank to keep whoever is already leading.", juce::MessageBoxIconType::NoIcon);
-        w->addTextEditor ("name", juce::String (idx < (int) working_.entries.size() ? working_.entries[(size_t) idx].bandLeader : std::string()), "Device name");
-        w->addButton ("Set", 1); w->addButton ("Cancel", 0);
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, idx] (int r) { if (r != 1 || idx >= (int) working_.entries.size()) return; working_.entries[(size_t) idx].bandLeader = w->getTextEditorContents ("name").trim().toStdString(); repaint(); }), true); });
+        wr::ui::promptLine (this, "Song leader", "The co-leader who leads this song. Leave blank to keep whoever is already leading.",
+            juce::String (idx < (int) working_.entries.size() ? working_.entries[(size_t) idx].bandLeader : std::string()), "Device name", {}, 0,
+            [this, idx] (juce::String t, int) { if (idx >= (int) working_.entries.size()) return; working_.entries[(size_t) idx].bandLeader = t.trim().toStdString(); repaint(); }); });
     m.addSubMenu ("Song leader" + juce::String (currentLead.empty() ? "" : " (" + juce::String (currentLead) + ")"), leads);
     // v0.7 arrangement (this set or the song) + service notes
     if (s) { auto arr = e.arrangement.empty() ? s->chart.arrangement : e.arrangement; std::string sid = s->id;
@@ -174,7 +189,11 @@ void SetlistView::entryMenu (int idx) {
     m.showMenuAsync ({});
 }
 
-void SetlistView::mouseDown (const juce::MouseEvent& e) { dragFrom_ = -1; dragTo_ = -1; if (! ed.core.allows (wr::Feature::Edit)) return; for (auto& r : setRows_) if (r.first.contains (e.getPosition()) && e.x < r.first.getX() + 66) dragFrom_ = r.second; }
+void SetlistView::mouseDown (const juce::MouseEvent& e) {
+    if (! name_.getBounds().contains (e.getPosition()) && ! date_.getBounds().contains (e.getPosition()) && ! search_.getBounds().contains (e.getPosition()))
+        juce::Component::unfocusAllComponents(); // a tap on the list must not leave the set name in edit mode
+    dragFrom_ = -1; dragTo_ = -1; if (! ed.core.allows (wr::Feature::Edit)) return; for (auto& r : setRows_) if (r.first.contains (e.getPosition()) && e.x < r.first.getX() + 66) dragFrom_ = r.second;
+}
 void SetlistView::mouseDrag (const juce::MouseEvent& e) {
     if (dragFrom_ < 0) { for (auto& r : setRows_) if (r.first.contains (e.getMouseDownPosition())) dragFrom_ = r.second; if (dragFrom_ < 0) return; }
     dragTo_ = (int) working_.entries.size(); for (auto& r : setRows_) if (e.y < r.first.getCentreY()) { dragTo_ = r.second; break; }

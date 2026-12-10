@@ -424,17 +424,83 @@ juce::String noteWhenText (const std::string& at) {
     if (at == "start" || at.empty()) return "when the song starts"; if (at == "end") return "last section + after"; if (at == "after") return "after the song";
     return "during " + juce::String (at);
 }
+namespace {
+struct QuietFocus : juce::KeyboardFocusTraverser {
+    juce::Component* getDefaultComponent (juce::Component*) override { return nullptr; }
+    juce::Component* getNextComponent (juce::Component*) override { return nullptr; }
+    juce::Component* getPreviousComponent (juce::Component*) override { return nullptr; }
+};
+class LinePrompt : public juce::Component {
+public:
+    LinePrompt (juce::String title, juce::String message, juce::String initial, juce::String placeholder, juce::StringArray choices, int choiceIndex, std::function<void (juce::String, int)> onOk)
+        : title_ (std::move (title)), message_ (std::move (message)), onOk_ (std::move (onOk)) {
+        addAndMakeVisible (text_); text_.setFont (font (18)); text_.setText (initial, false); text_.setTextToShowWhenEmpty (placeholder, dimmer);
+        text_.setColour (juce::TextEditor::backgroundColourId, well); text_.setColour (juce::TextEditor::textColourId, juce::Colours::white);
+        text_.setColour (juce::TextEditor::outlineColourId, cardBorder); text_.setColour (juce::TextEditor::focusedOutlineColourId, accentText);
+        text_.setColour (juce::CaretComponent::caretColourId, juce::Colours::white);
+        text_.onReturnKey = [this] { dismiss (true); };
+        hasWhen_ = choices.size() > 0;
+        if (hasWhen_) { addAndMakeVisible (when_); when_.addItemList (choices, 1); when_.setSelectedItemIndex (juce::jlimit (0, choices.size() - 1, choiceIndex), juce::dontSendNotification); }
+        addAndMakeVisible (ok_); addAndMakeVisible (cancel_);
+        ok_.setColour (juce::TextButton::buttonColourId, accentFill); ok_.setColour (juce::TextButton::textColourOffId, onAccent);
+        ok_.onClick = [this] { dismiss (true); }; cancel_.onClick = [this] { dismiss (false); };
+        setWantsKeyboardFocus (false);
+    }
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override { return std::make_unique<QuietFocus>(); }
+    void parentHierarchyChanged() override {
+        if (! isShowing()) return;
+        juce::Component::SafePointer<LinePrompt> self (this);
+        juce::MessageManager::callAsync ([self] { if (self != nullptr) self->text_.grabKeyboardFocus(); });
+    }
+    void resized() override {
+        // Sit high on the screen so the iPad keyboard does not cover the field.
+        auto card = juce::Rectangle<int> (juce::jmin (520, getWidth() - 40), hasWhen_ ? 250 : 200).withCentre ({ getWidth() / 2, juce::jmin (190, getHeight() / 3) });
+        card_ = card; auto r = card.reduced (18);
+        r.removeFromTop (message_.isEmpty() ? 36 : 58); text_.setBounds (r.removeFromTop (44));
+        if (hasWhen_) { r.removeFromTop (10); when_.setBounds (r.removeFromTop (36)); }
+        auto b = r.removeFromBottom (40); cancel_.setBounds (b.removeFromRight (120)); b.removeFromRight (8); ok_.setBounds (b.removeFromRight (120));
+    }
+    void paint (juce::Graphics& g) override {
+        g.fillAll (juce::Colours::black.withAlpha (0.45f)); pill (g, card_.toFloat(), panel, line, 14);
+        g.setColour (juce::Colours::white); g.setFont (font (18, true)); g.drawText (title_, card_.reduced (18, 12).removeFromTop (26), juce::Justification::centredLeft);
+        if (message_.isNotEmpty()) { g.setColour (dim); g.setFont (font (13)); g.drawText (message_, card_.reduced (18, 0).withTrimmedTop (40).withHeight (32), juce::Justification::centredLeft, true); }
+    }
+    void mouseDown (const juce::MouseEvent& e) override { if (! card_.contains (e.getPosition())) dismiss (false); }
+private:
+    void dismiss (bool accept) {
+        if (closing_) return; closing_ = true;
+        auto text = text_.getText(); int choice = hasWhen_ ? when_.getSelectedItemIndex() : 0; auto cb = onOk_;
+        juce::Component::SafePointer<LinePrompt> self (this);
+        juce::MessageManager::callAsync ([self, accept, text, choice, cb] {
+            if (self == nullptr) return;
+            if (auto* p = self->getParentComponent()) p->removeChildComponent (self.getComponent());
+            delete self.getComponent();
+            if (accept && cb) cb (text, choice);
+        });
+    }
+    juce::String title_, message_; std::function<void (juce::String, int)> onOk_;
+    juce::TextEditor text_; juce::ComboBox when_; juce::TextButton ok_ { "OK" }, cancel_ { "Cancel" }; juce::Rectangle<int> card_;
+    bool hasWhen_ = false, closing_ = false;
+};
+}
+void promptLine (juce::Component* host, const juce::String& title, const juce::String& message, const juce::String& initial,
+                 const juce::String& placeholder, const juce::StringArray& choices, int choiceIndex,
+                 std::function<void (juce::String, int)> onOk) {
+    if (host == nullptr || onOk == nullptr) return;
+    auto* top = host->getTopLevelComponent(); if (top == nullptr) top = host;
+    auto* sheet = new LinePrompt (title, message, initial, placeholder, choices, choiceIndex, std::move (onOk));
+    top->addAndMakeVisible (sheet); sheet->setBounds (top->getLocalBounds()); sheet->toFront (true);
+}
 void editServiceNotes (std::vector<ServiceNote> notes, const Chart& written, juce::Component* anchor, std::function<void (std::vector<ServiceNote>)> done) {
     juce::PopupMenu m;
-    m.addItem ("Add note...", [notes, written, done] {
-        auto* w = new juce::AlertWindow ("Service note", "Shown on the Live screen (and the band's iPads) at the right moment", juce::MessageBoxIconType::NoIcon);
-        w->addTextEditor ("text", "", "Note"); juce::StringArray when { "When the song starts", "Last section + after the song", "After the song (gap)" };
-        for (auto& s : written.sections) when.add ("During " + juce::String (s.name)); w->addComboBox ("when", when, "When"); w->getComboBoxComponent ("when")->setSelectedItemIndex (2);
-        w->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([w, notes, written, done] (int r) {
-            if (r != 1) return; auto t = w->getTextEditorContents ("text").trim(); if (t.isEmpty()) return; const int i = w->getComboBoxComponent ("when")->getSelectedItemIndex();
-            std::string at = i == 0 ? "start" : i == 1 ? "end" : i == 2 ? "after" : written.sections[(size_t) (i - 3)].name;
-            auto n = notes; n.push_back ({ t.toStdString(), at }); done (n); }), true); });
+    m.addItem ("Add note...", [notes, written, done, anchor] {
+        juce::StringArray when { "When the song starts", "Last section + after the song", "After the song (gap)" };
+        for (auto& s : written.sections) when.add ("During " + juce::String (s.name));
+        promptLine (anchor, "Service note", "Shown on the Live screen (and the band's iPads) at the right moment", "", "Note", when, 2,
+            [notes, written, done] (juce::String t, int i) {
+                t = t.trim(); if (t.isEmpty() || i < 0) return;
+                std::string at = i == 0 ? "start" : i == 1 ? "end" : i == 2 ? "after" : (i >= 3 && i - 3 < (int) written.sections.size() ? written.sections[(size_t) (i - 3)].name : std::string ("after"));
+                auto n = notes; n.push_back ({ t.toStdString(), at }); done (n); }); });
     if (! notes.empty()) m.addSeparator();
     for (size_t i = 0; i < notes.size(); ++i) m.addItem ("Remove: \"" + juce::String (notes[i].text) + "\"  (" + noteWhenText (notes[i].at) + ")", [notes, i, done] { auto n = notes; n.erase (n.begin() + (long) i); done (n); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (anchor));
