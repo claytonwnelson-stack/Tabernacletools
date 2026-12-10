@@ -138,7 +138,7 @@ void LiveSession::setNotes (const std::vector<ServiceNote>& n) {
     ++version_;
 }
 void LiveSession::refreshSetlist (const Setlist& s) {
-    if (s.date != set_.date || s.name != set_.name) return;
+    if (s.date != set_.date) return; // same setlist; the name may have just been edited
     bool same = s.entries.size() == set_.entries.size(); for (size_t i = 0; same && i < s.entries.size(); ++i) same = s.entries[i].songId == set_.entries[i].songId;
     const bool sameArr = same && songIdx_ < (int) s.entries.size() && s.entries[(size_t) songIdx_].arrangement == set_.entries[(size_t) songIdx_].arrangement;
     set_ = s;

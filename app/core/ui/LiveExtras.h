@@ -22,7 +22,7 @@ private:
     std::vector<wr::Chart> undo_; std::vector<std::vector<int>> undoOrigin_;
     std::function<void (wr::Chart)> onSave_; int sel_ = 0, splitAt_ = 1, dragFrom_ = -1, dragTo_ = -1; bool dragged_ = false;
     juce::TextEditor name_, body_; std::vector<wr::TabPart> pending_; std::unique_ptr<juce::FileChooser> files_;
-    juce::Rectangle<int> close_, save_, undoR_, list_, kindArea_, splitDec_, splitInc_, splitGo_, paste_, importB_, tabArea_, autoR_;
+    juce::Rectangle<int> close_, save_, undoR_, list_, kindArea_, splitDec_, splitInc_, splitGo_, paste_, importB_, tabArea_, autoR_, ccliR_;
     std::vector<juce::Rectangle<int>> rows_, kinds_, tabRows_, partRows_, passRows_;
     std::vector<std::pair<juce::Rectangle<int>, int>> barBtns_, timeBtns_;
     bool autoOn_ = true;
@@ -82,5 +82,6 @@ void promptLine (juce::Component* host, const juce::String& title, const juce::S
                  std::function<void (juce::String text, int choice)> onOk);
 // add / remove service notes; written = the song's written chart (section choices for "when")
 void editServiceNotes (std::vector<wr::ServiceNote> notes, const wr::Chart& written, juce::Component* anchor, std::function<void (std::vector<wr::ServiceNote>)> done);
+void editCcli (CoreEditor& ed, const std::string& songId);
 void showSongMenu (CoreEditor&, juce::Rectangle<int> anchorInEditor);     // Live title tap: arrangement, notes, practice
 }

@@ -70,6 +70,8 @@ void TopBar::click (juce::Point<int> p) {
         juce::PopupMenu cm; cm.addItem ("Song default (capo " + juce::String (s ? s->chart.capo : 0) + ")", [this] { ed.core.live().setCapoOverride (-1); ed.core.syncLocalKey(); ed.core.store.saveSoon(); });
         cm.addItem ("No capo", true, L.capo() == 0, [this] { ed.core.live().setCapoOverride (0); ed.core.syncLocalKey(); ed.core.store.saveSoon(); });
         // v0.8 capo helper: positions ranked by how many open shapes you'd play, with the shapes listed
+        cm.addSectionHeader ("Set capo");
+        for (int cp = 1; cp <= 11; ++cp) cm.addItem ("Capo " + juce::String (cp), true, L.capo() == cp, [this, cp] { ed.core.live().setCapoOverride (cp); ed.core.syncLocalKey(); ed.core.store.saveSoon(); });
         if (s) { cm.addSectionHeader ("Capo helper - shapes for " + juce::String (L.key()));
           for (auto& h : capoHelper (s->chart, L.key())) if (h.capo > 0) { int cp = h.capo; cm.addItem (juce::String (shapesText (h)) + "  (" + juce::String (h.openShapes) + "/" + juce::String ((int) h.shapes.size()) + " open)", true, L.capo() == cp, [this, cp] { ed.core.live().setCapoOverride (cp); ed.core.syncLocalKey(); ed.core.store.saveSoon(); }); } }
         m.addSeparator(); m.addSubMenu ("Capo (" + juce::String (L.capoText()) + ")", cm);

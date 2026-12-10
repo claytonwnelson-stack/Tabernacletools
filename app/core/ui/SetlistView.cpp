@@ -10,6 +10,7 @@ SetlistView::SetlistView (CoreEditor& e) : ed (e) {
     for (auto* t : { &search_, &date_, &name_ }) { addAndMakeVisible (*t); t->setFont (font (14)); t->setColour (juce::TextEditor::backgroundColourId, well); }
     search_.setTextToShowWhenEmpty ("Search songs, keys...", dimmer); search_.onTextChange = [this] { repaint(); };
     date_.setTextToShowWhenEmpty ("YYYY-MM-DD", dimmer); name_.setTextToShowWhenEmpty ("Set name", dimmer);
+    name_.onTextChange = [this] { working_.name = name_.getText().toStdString(); if (auto* p = getParentComponent()) p->repaint (0, 0, p->getWidth(), 64); };
     for (auto* b : { &save_, &goLive_, &import_, &paste_, &hymnal_, &sets_, &export_, &players_, &backups_ }) addAndMakeVisible (*b);
     export_.onClick = [this] { if (ed.requireAccess (wr::Feature::ShareSetlist)) exportMenu(); }; players_.onClick = [this] { if (ed.requireAccess (wr::Feature::Edit)) playersMenu(); }; backups_.onClick = [this] { backupsMenu(); };
     goLive_.setColour (juce::TextButton::buttonColourId, accentFill); goLive_.setColour (juce::TextButton::textColourOffId, onAccent);
@@ -161,6 +162,13 @@ void SetlistView::entryMenu (int idx) {
     const char* ks[] = { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     for (auto* k : ks) { std::string key = std::string (k) + (minor ? "m" : ""); keys.addItem (juce::String (key) + (key == orig ? "  (original)" : ""), true, (e.keyOverride.empty() ? orig : e.keyOverride) == key, [this, idx, key, orig] { working_.entries[(size_t) idx].keyOverride = key == orig ? "" : key; repaint(); }); }
     m.addSubMenu ("Key for this set", keys);
+    juce::PopupMenu capos; int curCapo = e.capoOverride;
+    capos.addItem ("Song default" + juce::String (s ? " (capo " + juce::String (s->chart.capo) + ")" : ""), true, curCapo < 0, [this, idx] { if (idx < (int) working_.entries.size()) { working_.entries[(size_t) idx].capoOverride = -1; repaint(); } });
+    capos.addItem ("No capo", true, curCapo == 0, [this, idx] { if (idx < (int) working_.entries.size()) { working_.entries[(size_t) idx].capoOverride = 0; repaint(); } });
+    for (int cp = 1; cp <= 11; ++cp) capos.addItem ("Capo " + juce::String (cp), true, curCapo == cp, [this, idx, cp] { if (idx < (int) working_.entries.size()) { working_.entries[(size_t) idx].capoOverride = cp; repaint(); } });
+    m.addSubMenu ("Capo", capos);
+    if (s) { auto sid = s->id; auto label = s->ccli.publicDomain ? juce::String ("CCLI details (public domain)") : s->ccli.number.empty() ? juce::String ("CCLI details...") : "CCLI details (#" + juce::String (s->ccli.number) + ")";
+        m.addItem (label, [this, sid] { wr::ui::editCcli (ed, sid); }); }
     m.addItem ("Lead / tabs", true, e.role != "sing", [this, idx] { working_.entries[(size_t) idx].role = "lead"; repaint(); });
     m.addItem ("Sing + play", true, e.role == "sing", [this, idx] { working_.entries[(size_t) idx].role = "sing"; repaint(); });
     juce::PopupMenu leads; const std::string currentLead = e.bandLeader;

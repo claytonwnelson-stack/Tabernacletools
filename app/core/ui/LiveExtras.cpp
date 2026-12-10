@@ -112,9 +112,10 @@ void SongEditor::resized() {
 void SongEditor::paint (juce::Graphics& g) {
     g.fillAll (bg);
     g.setColour (text); g.setFont (font (22, true)); g.drawText (songId_.empty() ? "Edit sections" : "Edit chart", 20, 16, 280, 40, juce::Justification::centredLeft);
-    autoR_ = juce::Rectangle<int> (300, 18, 210, 36);
+    autoR_ = juce::Rectangle<int> (300, 18, 210, 36); ccliR_ = juce::Rectangle<int> (520, 18, 88, 36);
     pill (g, autoR_.toFloat(), autoOn_ ? accentFill : card, autoOn_ ? accentFill : cardBorder, 10);
     g.setColour (autoOn_ ? onAccent : text); g.setFont (font (13, true)); g.drawText (autoOn_ ? "Auto-advance on" : "Auto-advance off", autoR_, juce::Justification::centred);
+    pill (g, ccliR_.toFloat(), card, cardBorder, 10); g.setColour (text); g.setFont (font (13, true)); g.drawText ("CCLI", ccliR_, juce::Justification::centred);
     auto drawBtn = [&] (juce::Rectangle<int> r, const juce::String& t, juce::Colour fill) { pill (g, r.toFloat(), fill, cardBorder, 10); g.setColour (text); g.setFont (font (15, true)); g.drawText (t, r, juce::Justification::centred); };
     drawBtn (undoR_, "Undo", undo_.empty() ? juce::Colour (0xff1a2744) : card); drawBtn (save_, "Save", accentFill); drawBtn (close_, "Close", card);
     const SectionColorMap* defs = ed_ ? &ed_->core.store.lib.settings.sectionColors : nullptr;
@@ -186,6 +187,7 @@ void SongEditor::mouseUp (const juce::MouseEvent& e) {
     if (dragged_ && dragFrom_ >= 0 && dragTo_ >= 0 && dragFrom_ != dragTo_) { storeBody(); pushUndo(); int from = dragFrom_; int to = dragTo_; run (moveSection (chart_, from, to)); sel_ = to; loadSel(); dragFrom_ = -1; dragged_ = false; repaint(); return; }
     dragFrom_ = -1; dragged_ = false;
     auto p = e.getPosition();
+    if (ccliR_.contains (p)) { if (ed_ && ! songId_.empty()) wr::ui::editCcli (*ed_, songId_); return; }
     if (autoR_.contains (p)) { autoOn_ = ! autoOn_; repaint(); return; }
     for (auto& b : barBtns_) if (b.first.contains (p)) {
         int i = b.second / 2; if (i < 0 || i >= (int) chart_.sections.size()) return;
@@ -505,6 +507,58 @@ void editServiceNotes (std::vector<ServiceNote> notes, const Chart& written, juc
     for (size_t i = 0; i < notes.size(); ++i) m.addItem ("Remove: \"" + juce::String (notes[i].text) + "\"  (" + noteWhenText (notes[i].at) + ")", [notes, i, done] { auto n = notes; n.erase (n.begin() + (long) i); done (n); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (anchor));
 }
+namespace {
+class CcliSheet : public juce::Component {
+public:
+    CcliSheet (CoreEditor& ed, std::string songId) : ed_ (ed), id_ (std::move (songId)) {
+        auto* s = ed_.core.store.lib.song (id_);
+        auto style = [] (juce::TextEditor& t, const juce::String& hint) {
+            t.setFont (font (16)); t.setTextToShowWhenEmpty (hint, dimmer);
+            t.setColour (juce::TextEditor::backgroundColourId, well); t.setColour (juce::TextEditor::textColourId, juce::Colours::white);
+            t.setColour (juce::TextEditor::outlineColourId, cardBorder); t.setColour (juce::CaretComponent::caretColourId, juce::Colours::white);
+        };
+        addAndMakeVisible (num_); addAndMakeVisible (title_); addAndMakeVisible (auth_); style (num_, "CCLI song #"); style (title_, "Title"); style (auth_, "Authors");
+        if (s) { num_.setText (juce::String (s->ccli.number), false); title_.setText (juce::String (s->ccli.title.empty() ? s->chart.title : s->ccli.title), false); auth_.setText (juce::String (s->ccli.authors), false); pd_ = s->ccli.publicDomain; }
+        num_.setInputRestrictions (12, "0123456789");
+        addAndMakeVisible (ok_); addAndMakeVisible (cancel_); ok_.onClick = [this] { save(); }; cancel_.onClick = [this] { close(); };
+        ok_.setColour (juce::TextButton::buttonColourId, accentFill); ok_.setColour (juce::TextButton::textColourOffId, onAccent);
+    }
+    void parentHierarchyChanged() override { if (! isShowing()) return; juce::Component::SafePointer<CcliSheet> self (this); juce::MessageManager::callAsync ([self] { if (self != nullptr) self->num_.grabKeyboardFocus(); }); }
+    void resized() override {
+        auto card = juce::Rectangle<int> (juce::jmin (480, getWidth() - 40), 320).withCentre ({ getWidth() / 2, juce::jmin (210, getHeight() / 3) });
+        card_ = card; auto r = card.reduced (18); r.removeFromTop (56);
+        num_.setBounds (r.removeFromTop (40)); r.removeFromTop (8); title_.setBounds (r.removeFromTop (40)); r.removeFromTop (8); auth_.setBounds (r.removeFromTop (40));
+        pdR_ = r.removeFromTop (36); auto b = r.removeFromBottom (40); cancel_.setBounds (b.removeFromRight (120)); b.removeFromRight (8); ok_.setBounds (b.removeFromRight (120));
+    }
+    void paint (juce::Graphics& g) override {
+        g.fillAll (juce::Colours::black.withAlpha (0.45f)); pill (g, card_.toFloat(), panel, line, 14);
+        g.setColour (juce::Colours::white); g.setFont (font (18, true)); g.drawText ("CCLI details", card_.reduced (18, 12).removeFromTop (24), juce::Justification::centredLeft);
+        g.setColour (dim); g.setFont (font (12)); g.drawText ("Optional. You type this into CCLI yourself.", card_.reduced (18, 0).withTrimmedTop (36).withHeight (18), juce::Justification::centredLeft);
+        pill (g, pdR_.toFloat(), pd_ ? accentFill : card, cardBorder, 8); g.setColour (pd_ ? onAccent : text); g.setFont (font (13, true)); g.drawText (pd_ ? "Public domain" : "Not public domain", pdR_, juce::Justification::centred);
+    }
+    void mouseDown (const juce::MouseEvent& e) override { if (pdR_.contains (e.getPosition())) { pd_ = ! pd_; repaint(); return; } if (! card_.contains (e.getPosition())) close(); }
+private:
+    void save() {
+        if (auto* s = ed_.core.store.lib.song (id_)) {
+            s->ccli.number = num_.getText().trim().retainCharacters ("0123456789").toStdString();
+            s->ccli.title = title_.getText().trim().toStdString(); s->ccli.authors = auth_.getText().trim().toStdString(); s->ccli.publicDomain = pd_;
+            ed_.core.store.save();
+        }
+        close();
+    }
+    void close() {
+        if (closing_) return; closing_ = true;
+        juce::Component::SafePointer<CcliSheet> self (this);
+        juce::MessageManager::callAsync ([self] { if (self == nullptr) return; if (auto* p = self->getParentComponent()) p->removeChildComponent (self.getComponent()); delete self.getComponent(); });
+    }
+    CoreEditor& ed_; std::string id_; bool pd_ = false, closing_ = false;
+    juce::TextEditor num_, title_, auth_; juce::TextButton ok_ { "Save" }, cancel_ { "Cancel" }; juce::Rectangle<int> card_, pdR_;
+};
+}
+void editCcli (CoreEditor& ed, const std::string& songId) {
+    if (songId.empty() || ed.core.store.lib.song (songId) == nullptr) return;
+    auto* sheet = new CcliSheet (ed, songId); ed.addAndMakeVisible (sheet); sheet->setBounds (ed.getLocalBounds()); sheet->toFront (true);
+}
 void showSongMenu (CoreEditor& ed, juce::Rectangle<int> anchor) {
     auto& P = ed.core; auto& L = P.live(); const Song* s = L.song(); if (! s) return;
     const bool following = L.following(); juce::PopupMenu m;
@@ -517,16 +571,7 @@ void showSongMenu (CoreEditor& ed, juce::Rectangle<int> anchor) {
     m.addSeparator();
     m.addItem ("Practice mode (play along with a recording)", ! following, P.practiceMode(), [&P] { P.setPracticeMode (! P.practiceMode()); });
     m.addItem (s->practice.file.empty() ? juce::String ("Attach practice track...") : "Practice track: " + juce::File (s->practice.file).getFileName() + " - replace...", [&ed] { ed.choosePracticeTrack(); });
-    m.addItem ("CCLI details..." + juce::String (s->ccli.publicDomain ? "  (public domain)" : s->ccli.number.empty() ? "  (no CCLI #)" : "  (#" + juce::String (s->ccli.number) + ")"), ! following, false, [&P] {
-        auto* so = P.tracksSong(); if (! so) return; auto id = so->id;
-        auto* w = new juce::AlertWindow ("CCLI details", "Optional. Used only in the usage export you enter on CCLI's site.", juce::MessageBoxIconType::NoIcon);
-        w->addTextEditor ("num", juce::String (so->ccli.number), "CCLI song #"); w->addTextEditor ("title", juce::String (so->ccli.title.empty() ? so->chart.title : so->ccli.title), "Title");
-        w->addTextEditor ("auth", juce::String (so->ccli.authors), "Authors"); w->addComboBox ("pd", { "Not public domain", "Public domain (left out of exports)" }, "");
-        w->getComboBoxComponent ("pd")->setSelectedItemIndex (so->ccli.publicDomain ? 1 : 0);
-        w->addButton ("Save", 1); w->addButton ("Cancel", 0);
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([&P, w, id] (int r) { if (r != 1) return; auto* x = P.store.lib.song (id); if (! x) return;
-            x->ccli.number = w->getTextEditorContents ("num").trim().retainCharacters ("0123456789").toStdString(); x->ccli.title = w->getTextEditorContents ("title").trim().toStdString();
-            x->ccli.authors = w->getTextEditorContents ("auth").trim().toStdString(); x->ccli.publicDomain = w->getComboBoxComponent ("pd")->getSelectedItemIndex() == 1; P.store.save(); }), true); });
+    m.addItem ("CCLI details..." + juce::String (s->ccli.publicDomain ? "  (public domain)" : s->ccli.number.empty() ? "  (no CCLI #)" : "  (#" + juce::String (s->ccli.number) + ")"), ! following, false, [&ed, id = s->id] { editCcli (ed, id); });
     m.addSeparator();   // v0.14 backing tracks
     m.addItem (s->multitrack.empty() ? juce::String ("Backing tracks: import stems...") : "Backing tracks: " + juce::String ((int) s->multitrack.stems.size()) + " stems - add more...", ! following, false, [&ed] { ed.wantTracksBar = true; ed.chooseStems(); });
     m.addItem ("Show backing-tracks bar", ! following, ed.wantTracksBar, [&ed] { ed.wantTracksBar = ! ed.wantTracksBar; });
