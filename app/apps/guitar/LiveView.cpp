@@ -12,15 +12,7 @@ void LiveView::paint (juce::Graphics& g) { g.fillAll (bg); g.setColour (line); g
 void LiveView::tick() { if (++meterTick_ % 3 == 0) rig_.repaint(); float hz = ed.proc.rig.tunerHz.load(); tunerHzSm_ = hz > 0 ? (tunerHzSm_ > 0 ? tunerHzSm_ * 0.7f + hz * 0.3f : hz) : 0; }
 
 void LiveView::paintTopBar (juce::Graphics& g, juce::Rectangle<int> r) {
-    top_.paint (g, r, ed.tunerShown ? 230 : 8);
-    if (ed.tunerShown) { // tuner
-        juce::Rectangle<int> t (r.getRight() - 222, 12, 214, 40); pill (g, t.toFloat(), card, line, 10);
-        auto rd = tunerReading (tunerHzSm_, ed.proc.rig.tunerConf.load(), ed.proc.store.lib.settings.tunerRefHz);
-        g.setColour (green); g.setFont (font (24, true)); g.drawText (rd.valid ? juce::String (rd.note) : juce::String ("-"), t.withWidth (56).withTrimmedLeft (10), juce::Justification::centredLeft);
-        juce::Rectangle<float> barR ((float) t.getX() + 60, (float) t.getCentreY() - 4, 70, 8); g.setColour (bg); g.fillRoundedRectangle (barR, 4);
-        if (rd.valid) { float px = barR.getCentreX() + juce::jlimit (-1.0f, 1.0f, rd.cents / 50.0f) * 35.0f; g.setColour (std::abs (rd.cents) < 3 ? green : warn); g.fillRoundedRectangle (px - 2, barR.getY() - 4, 4, 16, 2); }
-        g.setColour (dim); g.setFont (font (11)); g.drawText (rd.valid ? juce::String (rd.cents, 0) + "c " + juce::String (rd.hz, 1) + " Hz" : juce::String ("tuner"), t.withTrimmedLeft (136), juce::Justification::centredLeft);
-    }
+    top_.paint (g, r, 8); // tempo +/- stay in the bar; the tuner is not drawn up here
 }
 
 // ================================================================== rig panel
@@ -113,7 +105,7 @@ void RigPanel::paint (juce::Graphics& g) {
         return juce::String ("not mapped"); };
     unitHdr ("FOOTSWITCHES - GUITAR (Chocolate Plus) - " + chName ("guitar"), juce::String (P.midiActivity.load() % 2 ? "* " : "  ") + "USB via hub");
     { juce::String n[4] = { "Tap", "Boost", song && ! song->switchC.label.empty() ? juce::String (song->switchC.label) : juce::String ("-"), song && ! song->switchD.label.empty() ? juce::String (song->switchD.label) : juce::String ("-") };
-      juce::String s[4] = { juce::String (L.bpm(), 0) + " BPM - HOLD OR DOUBLE-TAP: TUNER", L.boostOn() ? "FIXED - ON" : "FIXED", "THIS SONG", L.clickMuted() ? "HOLD OR DOUBLE-TAP: UNMUTE" : "HOLD OR DOUBLE-TAP: MUTE" };
+      juce::String s[4] = { juce::String (L.bpm(), 0) + " BPM - A+B: TUNER", L.boostOn() ? "FIXED - ON" : "FIXED", "THIS SONG", L.clickMuted() ? "HOLD OR DOUBLE-TAP: UNMUTE" : "HOLD OR DOUBLE-TAP: MUTE" };
       bool lit[4] = { false, L.boostOn(), L.switchCOn(), L.switchDOn() }; Action::Type a[4] = { Action::Tap, Action::Boost, Action::SwitchC, Action::SwitchD }; drawUnit ("guitar", n, s, lit, a); }
     unitHdr ("SECTIONS (Chocolate Plus) - " + chName ("section"), "spare in bag");
     { const auto& c = L.chart(); int i = L.sectionIndex(); juce::String nx = i + 1 < (int) c.sections.size() ? "-> " + juce::String (c.sections[(size_t) i + 1].name).toUpperCase() : juce::String ("LAST SECTION");
@@ -124,6 +116,16 @@ void RigPanel::paint (juce::Graphics& g) {
       if (tg.chorus < 0) s[2] = "NO CHORUS";
       drawUnit ("section", n, s, lit, a, col); }
 
+    // optional small tuner, under the footswitches, never in the top bar
+    if (ed.tunerShown) {
+        auto t = r.removeFromBottom (32); r.removeFromBottom (4);
+        pill (g, t, card, line, 8);
+        auto rd = tunerReading (ed.tunerHzSm(), ed.proc.rig.tunerConf.load(), P.store.lib.settings.tunerRefHz);
+        g.setColour (green); g.setFont (font (16, true)); g.drawText (rd.valid ? juce::String (rd.note) : juce::String ("-"), t.withWidth (48).withTrimmedLeft (10), juce::Justification::centredLeft);
+        juce::Rectangle<float> barR (t.getX() + 52, t.getCentreY() - 3, 80, 6); g.setColour (bg); g.fillRoundedRectangle (barR, 3);
+        if (rd.valid) { float px = barR.getCentreX() + juce::jlimit (-1.0f, 1.0f, rd.cents / 50.0f) * 36.0f; g.setColour (std::abs (rd.cents) < 3 ? green : warn); g.fillRoundedRectangle (px - 1.5f, barR.getY() - 3, 3, 12, 1.5f); }
+        g.setColour (dim); g.setFont (font (11)); g.drawText (rd.valid ? juce::String (rd.cents, 0) + "c  " + juce::String (rd.hz, 1) + " Hz" : juce::String ("tuner"), t.withTrimmedLeft (140), juce::Justification::centredLeft);
+    }
     // meters
     auto m = r.removeFromBottom (18); auto bar = [&] (const juce::String& t, float lvl, juce::Rectangle<float> a) {
         g.setColour (dim); g.setFont (font (12)); g.drawText (t, a.removeFromLeft (56), juce::Justification::centredLeft);

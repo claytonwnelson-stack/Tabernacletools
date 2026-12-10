@@ -48,8 +48,9 @@ void MidiRouter::flushFactory (double t) {
         auto& last = lastFactory_[(size_t) u];
         const std::string& lng = act (u, sw, true), & sh = act (u, sw, false);
         // Program change has no release, so a hold can never be timed. A second tap of the same
-        // switch inside 0.4 s does the hold action instead (tuner, stop, click mute).
-        const bool again = last.sw == sw && last.t >= 0 && t - last.t < 400.0 && ! lng.empty() && lng != sh;
+        // switch inside 0.4 s does the hold action instead (stop, click mute). Tap is the exception:
+        // a second tap is another tempo tap, so fast tempos work. The tuner is the A+B combo.
+        const bool again = sh != "tap" && last.sw == sw && last.t >= 0 && t - last.t < 400.0 && ! lng.empty() && lng != sh;
         last.sw = sw; last.t = t;
         fire (u, sw, again);
     }

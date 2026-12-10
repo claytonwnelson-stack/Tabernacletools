@@ -62,7 +62,14 @@ void TabernacleGuitarProcessor::applyScene (const Scene& s) {
     for (auto& kv : s.pedals) { if (! enabled_.count (kv.first)) continue; enabled_[kv.first] = kv.second.enabled; for (auto& pv : kv.second.params) paramMirror_[kv.first][pv.first] = pv.second; }
 }
 void TabernacleGuitarProcessor::setPedal (const std::string& uid, bool on) { if (! layout_ || ! enabled_.count (uid)) return; rig.post (cmdEnable (*layout_, uid, on)); enabled_[uid] = on; }
-void TabernacleGuitarProcessor::setTunerOpen (bool open) { rig.post (cmdTuner (true, false)); rig.post (cmdTuner (open, true)); } // tracker on; mute the rig while open
+void TabernacleGuitarProcessor::setInlineTuner (bool shown) {
+    inlineTuner_ = shown;
+    if (! live().tunerOpen()) rig.post (cmdTuner (shown, false)); // tracker only while a tuner is visible
+}
+void TabernacleGuitarProcessor::setTunerOpen (bool open) {
+    rig.post (cmdTuner (open || inlineTuner_, false)); // do not leave the tracker running after the tuner closes
+    rig.post (cmdTuner (open, true));                  // mute the rig only while the full-screen tuner is open
+}
 void TabernacleGuitarProcessor::setParam (const std::string& uid, const std::string& param, float v) {
     if (! layout_) return; bool ok = false; auto c = cmdParam (*layout_, uid, param, v, &ok); if (! ok) return;
     rig.post (c); paramMirror_[uid][param] = v;

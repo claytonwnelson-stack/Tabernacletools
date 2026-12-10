@@ -29,6 +29,7 @@ public:
     void topBarClick (juce::Point<int> p) { top_.click (p); }
     void liveChanged() { chart_.liveChanged(); rig_.repaint(); }
     void tick();
+    float tunerHzSm() const { return tunerHzSm_; }
 private:
     TabernacleGuitarEditor& ed; ChartView chart_; RigPanel rig_;
     TopBar top_;

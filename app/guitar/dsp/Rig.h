@@ -83,7 +83,7 @@ private:
     uint32_t gen_ = 0;
     SpscQueue<Command, 2048> queue_;
     Routing routing_ = Routing::FourCable; float trim_[2] { 1, 1 }; float trimSm_[2] { 1, 1 };
-    bool tunerOn_ = true, tunerMute_ = false; float muteGain_ = 1;
+    bool tunerOn_ = false, tunerMute_ = false; float muteGain_ = 1, inEnv_ = 0;
     PitchTracker tracker_; ProcessContext ctx_;
     std::vector<float> aL_, aR_, bL_, bR_;
     OversamplingGovernor gov_; int osApplied_ = 4; double loadOverride_ = -1;
